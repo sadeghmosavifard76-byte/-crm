@@ -1,0 +1,100 @@
+/* ==========================================================================
+   Design Tokens — امپراطور چرم (Luxury Leather & Warm Ivory System)
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-sans: 'Vazirmatn', 'IRANSansX', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'Fira Code', monospace;
+
+  /* Brand & Leather Palette (Light Theme) */
+  --bg: #f7f1e8;
+  --bg-subtle: #efe5d7;
+  --surface: #fffdf9;
+  --surface-elevated: #ffffff;
+  --surface-tint: #f8f0e4;
+
+  --ink: #27180e;
+  --ink-secondary: #5c4636;
+  --ink-muted: #846f60;
+
+  --brand: #6f3518;
+  --brand-strong: #4d220d;
+  --brand-soft: #f5e1cc;
+  --gold: #b8842d;
+  --gold-soft: #faf0d8;
+
+  --border: #e1d2bf;
+  --border-strong: #cbb59c;
+
+  /* Semantic Status Colors */
+  --ok: #1f7a53;
+  --ok-soft: #e3f5ec;
+  --warn: #b5650d;
+  --warn-soft: #fdf0dd;
+  --bad: #b42d2d;
+  --bad-soft: #fde8e8;
+  --info: #1f5fa8;
+  --info-soft: #e6f0fc;
+
+  /* Elevation & Radii */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 2px 8px rgba(39, 24, 14, 0.05);
+  --shadow-md: 0 10px 28px rgba(39, 24, 14, 0.09);
+  --shadow-lg: 0 20px 48px rgba(39, 24, 14, 0.16);
+
+  /* Spacing Grid (8px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Z-index layers */
+  --z-header: 30;
+  --z-nav: 25;
+  --z-fab: 45;
+  --z-toast: 80;
+}
+
+[data-theme="dark"] {
+  --bg: #16100c;
+  --bg-subtle: #201711;
+  --surface: #241913;
+  --surface-elevated: #2e2018;
+  --surface-tint: #35251c;
+
+  --ink: #f5ece1;
+  --ink-secondary: #d4c1ae;
+  --ink-muted: #9f8a77;
+
+  --brand: #d99957;
+  --brand-strong: #f0b775;
+  --brand-soft: #3d2818;
+  --gold: #dfb15b;
+  --gold-soft: #3a2d16;
+
+  --border: #3d2d22;
+  --border-strong: #574132;
+
+  --ok: #48c28d;
+  --ok-soft: #173528;
+  --warn: #f0a443;
+  --warn-soft: #3b2811;
+  --bad: #f06d6d;
+  --bad-soft: #3c1818;
+  --info: #68a8f2;
+  --info-soft: #172b45;
+
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.5);
+}
+

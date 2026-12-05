@@ -1,0 +1,194 @@
+<a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
+
+  <div class="app-shell" id="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" role="banner">
+      <div class="topbar-start">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M3 18.5h18l1-10.2-4.9 4.1L12 5.2 6.9 12.4 2 8.3z"></path>
+            <rect x="3.4" y="19.8" width="17.2" height="2" rx="1"></rect>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1>امپراطور چرم</h1>
+          <p class="brand-sub" id="brand-date">سامانه مدیریت سفارش، ارسال، CRM و حسابداری</p>
+        </div>
+      </div>
+
+      <div class="topbar-end">
+        <button
+          type="button"
+          class="conn-pill"
+          id="conn-status-btn"
+          aria-label="وضعیت اتصال و همگام‌سازی"
+        >
+          <span class="conn-dot" id="conn-dot"></span>
+          <span id="conn-label">حالت محلی امن</span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-support-chat"
+          title="میز پشتیبانی مشتریان"
+          aria-label="میز پشتیبانی مشتریان"
+        >
+          <span>🎧</span>
+          <span class="badge-dot" id="support-unread-badge" hidden>0</span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-team-chat"
+          title="چت تیمی و وظایف"
+          aria-label="چت تیمی و وظایف"
+        >
+          <span>💬</span>
+          <span class="badge-dot" id="chat-unread-badge" hidden>0</span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-link-orders"
+          title="سفارش‌های لینک آنلاین"
+          aria-label="سفارش‌های لینک آنلاین"
+        >
+          <span>🔗</span>
+          <span class="badge-dot" id="link-orders-badge" hidden>0</span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-theme-toggle"
+          title="تغییر پوسته روشن و تاریک"
+          aria-label="تغییر پوسته"
+        >
+          🌓
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          id="btn-quick-new-order"
+        >
+          ＋ سفارش جدید
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Navigation (Desktop Tabs / Sidebar) -->
+    <nav class="primary-nav" id="primary-nav" aria-label="بخش‌های اصلی سامانه">
+      <button type="button" class="nav-item active" data-route="today">
+        <span class="nav-ic" aria-hidden="true">☀️</span>
+        <span>امروز</span>
+      </button>
+      <button type="button" class="nav-item" data-route="orders">
+        <span class="nav-ic" aria-hidden="true">🛍️</span>
+        <span>سفارش‌ها</span>
+        <span class="nav-count" id="nav-count-orders">۰</span>
+      </button>
+      <button type="button" class="nav-item" data-route="packing">
+        <span class="nav-ic" aria-hidden="true">📦</span>
+        <span>بسته‌بندی و ارسال</span>
+        <span class="nav-count warn" id="nav-count-packing">۰</span>
+      </button>
+      <button type="button" class="nav-item" data-route="parcels">
+        <span class="nav-ic" aria-hidden="true">📮</span>
+        <span>کد رهگیری</span>
+      </button>
+      <button type="button" class="nav-item" data-route="customers">
+        <span class="nav-ic" aria-hidden="true">👥</span>
+        <span>مشتریان و باشگاه</span>
+      </button>
+      <button type="button" class="nav-item" data-route="crm">
+        <span class="nav-ic" aria-hidden="true">☎️</span>
+        <span>CRM و تماس‌ها</span>
+        <span class="nav-count bad" id="nav-count-crm" hidden>۰</span>
+      </button>
+      <button type="button" class="nav-item" data-route="analytics">
+        <span class="nav-ic" aria-hidden="true">📊</span>
+        <span>نمای کلی و تحلیل</span>
+      </button>
+      <button type="button" class="nav-item" data-route="accounting">
+        <span class="nav-ic" aria-hidden="true">🧮</span>
+        <span>حسابداری</span>
+      </button>
+      <button type="button" class="nav-item" data-route="tools">
+        <span class="nav-ic" aria-hidden="true">⚙️</span>
+        <span>ابزارها و امنیت</span>
+      </button>
+    </nav>
+
+    <!-- Main Dynamic View Container -->
+    <main class="main-content" id="main-content" tabindex="-1">
+      <div class="urgent-banner" id="urgent-banner" hidden role="region" aria-label="هشدارهای فوری"></div>
+      <section class="view-container" id="view-root" aria-live="polite"></section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="ناوبری سریع موبایل">
+      <button type="button" class="bnav-item active" data-route="today">
+        <span>☀️</span><small>امروز</small>
+      </button>
+      <button type="button" class="bnav-item" data-route="orders">
+        <span>🛍️</span><small>سفارش‌ها</small>
+      </button>
+      <button type="button" class="bnav-item" data-route="packing">
+        <span>📦</span><small>ارسال</small>
+      </button>
+      <button type="button" class="bnav-item" data-route="crm">
+        <span>☎️</span><small>CRM</small>
+      </button>
+      <button type="button" class="bnav-item" id="bnav-more-btn">
+        <span>☰</span><small>بیشتر</small>
+      </button>
+    </nav>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <span>امپراطور چرم · معماری ماژولار استاندارد (آماده برای GitHub Pages و سرور داخلی)</span>
+      <span id="footer-role-pill" class="pill pill-muted">نقش: مدیر کل</span>
+    </footer>
+  </div>
+
+  <!-- Accessible Modal Dialog -->
+  <dialog class="app-dialog" id="app-dialog" aria-modal="true">
+    <div class="dialog-header">
+      <h2 id="dialog-title">جزئیات</h2>
+      <button type="button" class="icon-btn" id="dialog-close-btn" aria-label="بستن پنجره">✕</button>
+    </div>
+    <div class="dialog-body" id="dialog-body"></div>
+  </dialog>
+
+  <!-- Floating Quick Dial -->
+  <div class="quick-dial-wrap" id="quick-dial-wrap">
+    <div class="quick-dial-menu" id="quick-dial-menu" hidden>
+      <button type="button" class="dial-action" data-dial="new-order">＋ ثبت سفارش</button>
+      <button type="button" class="dial-action" data-dial="import-excel">📥 ورود اکسل سفارش</button>
+      <button type="button" class="dial-action" data-dial="new-call">☎️ ثبت تماس CRM</button>
+      <button type="button" class="dial-action" data-dial="import-receipt">📄 ورود رسید پست</button>
+      <button type="button" class="dial-action" data-dial="bulk-msg">💬 پیام انبوه نوبتی</button>
+      <button type="button" class="dial-action" data-dial="support-chat">🎧 میز پشتیبانی</button>
+      <button type="button" class="dial-action" data-dial="team-chat">👥 چت تیمی و وظایف</button>
+    </div>
+    <button
+      type="button"
+      class="quick-dial-fab"
+      id="quick-dial-fab"
+      aria-expanded="false"
+      aria-label="دسترسی سریع"
+    >
+      ＋
+    </button>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="global-file-json" accept=".json" hidden />
+  <input type="file" id="global-file-csv" accept=".csv,.txt" hidden />
