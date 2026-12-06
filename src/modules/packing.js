@@ -12,6 +12,8 @@
 import { esc, can } from '../core/security.js';
 import { faNumber, displayJalali, formatToman, normalizePersian } from '../core/jalali.js';
 import { ordersMetaRepo, detectCityFromAddress } from '../core/ordersEngine.js';
+import { openCameraBarcodeScannerModal } from '../services/barcodeScanner.js';
+import { openShippingLabelQrModal } from '../services/qrEncoder.js';
 import { showToast } from '../ui/feedback.js';
 
 let pkBy = 'date'; // 'date' | 'product' | 'name' | 'city'
@@ -73,6 +75,7 @@ function renderPackingView(root, ctx) {
 
       <div class="toolbar">
         <input type="search" class="input search-grow" id="pk-search" placeholder="جستجو در صف بسته‌بندی (نام، محصول، شهر، کد سفارش)..." value="${esc(pkQuery)}" />
+        <button type="button" class="btn btn-sm btn-gold" id="pk-scan-btn">📷 اسکن بارکد / QR</button>
         <div class="chip-bar">
           <button type="button" class="chip ${pkBy === 'date' ? 'active' : ''}" data-pkby="date">📅 تاریخ</button>
           <button type="button" class="chip ${pkBy === 'product' ? 'active' : ''}" data-pkby="product">👞 مدل محصول</button>
@@ -112,6 +115,7 @@ function renderPackingView(root, ctx) {
                     <div class="small muted">${esc(o.address || 'آدرس ثبت نشده')}</div>
                     <div class="order-actions">
                       <button type="button" class="btn btn-sm btn-gold" data-pk-barcode="${esc(o.id)}">📮 جزئیات / ثبت بارکد</button>
+                      <button type="button" class="btn btn-sm" data-pk-qr="${esc(o.id)}">🏷️ برچسب QR</button>
                     </div>
                   </article>`;
                 })
@@ -175,8 +179,38 @@ function renderPackingView(root, ctx) {
     });
   });
 
+  root.querySelector('#pk-scan-btn')?.addEventListener('click', () => {
+    openCameraBarcodeScannerModal({
+      title: '📷 اسکن بارکد یا کد QR در بسته‌بندی',
+      onDetected(code) {
+        const all = state.orders.map((o) => ordersMetaRepo.enrichOrder(o));
+        const match = all.find(
+          (o) =>
+            String(o.oc || o.code) === code ||
+            String(o.id) === code ||
+            String(o.parcel?.barcode || o.barcode || '').includes(code)
+        );
+        if (match) {
+          showToast(`سفارش #${faNumber(match.oc || match.code)} (${match.customerName}) باز شد.`, 'ok');
+          ctx.actions.openOrderDetail(match.id);
+        } else {
+          pkQuery = code;
+          renderPackingView(root, ctx);
+          showToast(`جستجو برای کد ${code} انجام شد.`, 'info');
+        }
+      },
+    });
+  });
+
   root.querySelectorAll('[data-pk-barcode]').forEach((btn) => {
     btn.addEventListener('click', () => ctx.actions.openOrderDetail(btn.dataset.pkBarcode));
+  });
+
+  root.querySelectorAll('[data-pk-qr]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const found = allUnshipped.find((o) => o.id === btn.dataset.pkQr);
+      if (found) openShippingLabelQrModal(found);
+    });
   });
 }
 

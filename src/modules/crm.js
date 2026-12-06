@@ -56,6 +56,7 @@ const QUEUE_META = [
   { key: 'reminder', label: '🔔 پیگیری امروز', tone: 'warn' },
   { key: 'unshipped', label: '📦 ارسال‌نشده بدون پیگیری', tone: 'info' },
   { key: 'churn', label: '⚠️ در خطر ریزش', tone: 'bad' },
+  { key: 'dormant', label: '🕰️ خریدار قدیمی (مدتی نیامده)', tone: 'warn' },
   { key: 'post_purchase', label: '✨ پس از خرید', tone: 'ok' },
   { key: 'lead', label: '🎯 سرنخ', tone: 'gold' },
   { key: 'retry', label: '🔁 تماس مجدد', tone: 'warn' },

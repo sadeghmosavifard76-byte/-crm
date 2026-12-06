@@ -13,7 +13,7 @@ import { toJalaliISO, normalizePhone, jalaliToGregorian, toLatinDigits } from '.
 import { APP_CONFIG } from '../../config/app.config.js';
 
 const STORAGE_KEY = 'emperor_leather_state_v4';
-const CURRENT_SCHEMA_VERSION = 5;
+const CURRENT_SCHEMA_VERSION = 6;
 const BACKUP_DB_NAME = 'EmperorLeatherBackupsV4';
 const BACKUP_STORE_NAME = 'snapshots';
 
@@ -367,6 +367,7 @@ function createStarterState() {
     ],
     lists: createInitialLists(),
     templates: createDefaultTemplates(),
+    messageLog: [],
     auditLog: [
       {
         id: 'log_init',
@@ -380,6 +381,7 @@ function createStarterState() {
       operatorName: 'مدیر کل',
       activeRoleKey: 'admin',
       masked: false,
+      inactiveDays: 60,
       backendMode: APP_CONFIG.backendMode,
       domesticBaseUrl: APP_CONFIG.domesticServer.baseUrl,
       alerts: {
@@ -488,8 +490,29 @@ function migrateState(raw) {
     };
   });
 
-  if (state.settings && typeof state.settings === 'object' && typeof state.settings.masked !== 'boolean') {
-    state.settings = { ...state.settings, masked: false };
+  if (state.settings && typeof state.settings === 'object') {
+    if (typeof state.settings.masked !== 'boolean') {
+      state.settings = { ...state.settings, masked: false };
+    }
+    const inact = Number(state.settings.inactiveDays);
+    if (!Number.isFinite(inact) || inact < 7) {
+      state.settings = { ...state.settings, inactiveDays: 60 };
+    }
+  }
+
+  if (!Array.isArray(state.messageLog)) {
+    state.messageLog = [];
+  }
+
+  if (Array.isArray(state.orders)) {
+    state.orders = state.orders.map((o) => {
+      if (!o || typeof o !== 'object') return o;
+      return {
+        ...o,
+        history: Array.isArray(o.history) ? o.history : [],
+        barcodeNotifiedAt: o.barcodeNotifiedAt || (o.barcodeNotified ? (o.updatedAt || o.createdAt || null) : null),
+      };
+    });
   }
 
   if (fromVersion < CURRENT_SCHEMA_VERSION) {
@@ -502,7 +525,7 @@ function migrateState(raw) {
             id: `log_mig_v${CURRENT_SCHEMA_VERSION}`,
             at: Date.now(),
             actor: 'سیستم',
-            action: `مهاجرت خودکار اسکیمای داده از نسخه ${fromVersion} به ${CURRENT_SCHEMA_VERSION} (استانداردسازی تماس‌ها)`,
+            action: `مهاجرت خودکار اسکیمای داده از نسخه ${fromVersion} به ${CURRENT_SCHEMA_VERSION} (تماس‌ها، تاریخچه سفارش و پیام‌ها)`,
           },
           ...state.auditLog,
         ].slice(0, 300);

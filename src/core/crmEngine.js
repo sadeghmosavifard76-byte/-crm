@@ -655,6 +655,7 @@ function buildAllCustomerProfiles(appState) {
 
   const today = toJalaliISO();
   const curJalaliYear = Number(today.slice(0, 4)) || 1405;
+  const inactiveDays = Math.max(7, Math.min(730, Number(appState?.settings?.inactiveDays) || 60));
   const profiles = [];
 
   for (const phone of phoneSet) {
@@ -981,6 +982,15 @@ function buildAllCustomerProfiles(appState) {
       tags.push({ key: 'churn', label: 'در خطر ریزش', tone: 'bad' });
     }
 
+    // سگمنت «خریدار قدیمی که مدتی نیامده»: حتماً حداقل ۲ خرید موفق/غیرکنسل و بیش از inactiveDays روز از آخرین خرید
+    p.inactiveDaysThreshold = inactiveDays;
+    if (p.orderCount >= 2 && p.daysSinceLastOrder !== null && p.daysSinceLastOrder > inactiveDays) {
+      p.isDormantBuyer = true;
+      tags.push({ key: 'dormant', label: 'خریدار قدیمی (مدتی نیامده)', tone: 'warn' });
+    } else {
+      p.isDormantBuyer = false;
+    }
+
     if (p.returnCount > 0 || p.exchangeCount > 0) {
       tags.push({ key: 'ret_ex', label: 'مرجوعی / تعویض', tone: 'warn' });
     }
@@ -1065,6 +1075,7 @@ function buildDailyCallQueue(profiles) {
     reminder: [],
     unshipped: [],
     churn: [],
+    dormant: [],
     post_purchase: [],
     lead: [],
     retry: [],
@@ -1132,6 +1143,19 @@ function buildDailyCallQueue(profiles) {
         phone: p.phone,
         name: p.name,
         reason: `${faNumber(p.daysSinceLastOrder)} روز از آخرین خرید گذشته · خالص ${formatToman(p.netSales)}`,
+        suggestedTopic: 'پیگیری ریزش',
+        netSales: p.netSales,
+        profile: p,
+      });
+    }
+
+    // 4b. خریدار قدیمی که مدتی نیامده (حداقل ۲ خرید و بیش از inactiveDays روز از آخرین خرید)
+    if (p.isDormantBuyer && !calledLast30) {
+      buckets.dormant.push({
+        type: 'dormant',
+        phone: p.phone,
+        name: p.name,
+        reason: `${faNumber(p.orderCount)} بار خرید کرده، ${faNumber(p.daysSinceLastOrder)} روز است نیامده`,
         suggestedTopic: 'پیگیری ریزش',
         netSales: p.netSales,
         profile: p,
@@ -1208,6 +1232,7 @@ function buildDailyCallQueue(profiles) {
   }
 
   buckets.churn.sort((a, b) => (b.netSales || 0) - (a.netSales || 0));
+  buckets.dormant.sort((a, b) => (b.netSales || 0) - (a.netSales || 0));
   return buckets;
 }
 
@@ -1503,7 +1528,7 @@ function callSortStamp(call) {
  * یکپارچه‌سازی تماس‌های ثبت‌شده دستی (state.calls) و گزارش‌های مرکز تلفن (crmRepo.pbxCalls) بدون تکرار
  */
 function collectUnifiedCalls(state, profiles = []) {
-  const data = crmRepo.get();
+  const data = crmRepo.getData();
   const profileByPhone = new Map();
   for (const p of profiles || []) {
     if (p?.phone) profileByPhone.set(p.phone, p);
@@ -1953,6 +1978,220 @@ function buildCallAnalyticsReport(allCalls, profiles = [], rangeSpec = { preset:
   };
 }
 
+/**
+ * ساخت خط زمانی واحد فعالیت‌های مشتری (تماس‌ها، پیام‌ها، سفارش‌ها، یادداشت‌ها و ویرایش سفارش‌ها)
+ * مرتب‌سازی از جدیدترین به قدیمی‌ترین با مشخص بودن زمان و شخص انجام‌دهنده
+ */
+function buildCustomerTimeline(profile, appState) {
+  if (!profile) return [];
+  const items = [];
+  const canon = toCanonicalPhone(profile.phone);
+
+  const epochOrd = jalaliToOrdinalDays('1348/10/11') || 492341;
+  const dateToTs = (jalaliDate, timeStr = '') => {
+    const ord = jalaliToOrdinalDays(jalaliDate);
+    if (ord === null) return 0;
+    const baseMs = (ord - epochOrd) * 86400000;
+    const tm = String(timeStr || '').match(/(\d{1,2}):(\d{2})/);
+    if (tm) return baseMs + (Number(tm[1]) * 3600 + Number(tm[2]) * 60) * 1000;
+    return baseMs;
+  };
+
+  // ۱. تماس‌های ثبت‌شده و خط تلفن (PBX)
+  const seenCallIds = new Set();
+  for (const c of profile.calls || []) {
+    seenCallIds.add(c.id);
+    items.push({
+      id: `tl_call_${c.id || items.length}`,
+      type: 'call',
+      typeLabel: 'تماس',
+      icon: c.direction === 'inbound' ? '📲' : '📞',
+      tone: c.missed || c.result === 'بی‌پاسخ' ? 'bad' : 'info',
+      ts: Number(c.ts) || dateToTs(c.date, c.time),
+      date: c.date || '',
+      time: c.time || '',
+      actor: c.operator || 'اپراتور',
+      title: `${c.direction === 'inbound' ? 'تماس ورودی' : 'تماس خروجی'} · ${c.topic || 'تماس'} (${c.result || 'ثبت‌شده'})`,
+      detail: c.summary || (c.durationSec ? `مدت مکالمه: ${formatDurationPersian(c.durationSec)}` : ''),
+    });
+  }
+  for (const x of profile.pbxCalls || []) {
+    if (x.id && seenCallIds.has(x.id)) continue;
+    items.push({
+      id: `tl_pbx_${x.id || items.length}`,
+      type: 'call',
+      typeLabel: 'تماس',
+      icon: '☎️',
+      tone: x.missed ? 'bad' : 'info',
+      ts: Number(x.ts) || dateToTs(x.date, x.time),
+      date: x.date || '',
+      time: x.time || '',
+      actor: x.extName || 'خط تلفن',
+      title: `${x.direction === 'inbound' ? 'ورودی خط تلفن' : 'خروجی خط تلفن'} · ${x.missed ? 'بی‌پاسخ' : 'پاسخ داده‌شد'}`,
+      detail: x.durationSec ? `مدت مکالمه: ${formatDurationPersian(x.durationSec)}` : '',
+    });
+  }
+
+  // ۲. سفارش‌ها و ویرایش‌های ثبت‌شده روی هر سفارش
+  const orderCodes = new Set();
+  for (const o of profile.orders || []) {
+    const codeStr = String(o.stableCode || o.code || '');
+    if (codeStr) orderCodes.add(codeStr);
+    items.push({
+      id: `tl_ord_${o.id}`,
+      type: 'order',
+      typeLabel: 'سفارش',
+      icon: '🛍️',
+      tone: o.om?.cancelled ? 'bad' : 'ok',
+      ts: Number(o.createdAt) || dateToTs(o.date),
+      date: o.date || '',
+      time: '',
+      actor: o.seller || 'سیستم',
+      title: `سفارش #${faNumber(codeStr || o.id)} · ${o.product || 'محصول'}`,
+      detail: `${o.color || '—'} / سایز ${o.size || '—'} · وضعیت: ${o.status || '—'}${o.barcode ? ` · بارکد: ${o.barcode}` : ''}`,
+    });
+
+    if (o.barcodeNotifiedAt) {
+      const dt = new Date(o.barcodeNotifiedAt);
+      items.push({
+        id: `tl_bcn_${o.id}`,
+        type: 'message',
+        typeLabel: 'پیام',
+        icon: '📦',
+        tone: 'ok',
+        ts: Number(o.barcodeNotifiedAt) || 0,
+        date: toJalaliISO(dt),
+        time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+        actor: o.barcodeNotifiedBy || 'اپراتور',
+        title: `اطلاع‌رسانی بارکد سفارش #${faNumber(codeStr || o.id)}`,
+        detail: o.parcel?.barcode || o.barcode || '',
+      });
+    }
+
+    for (let i = 0; i < (o.history || []).length; i += 1) {
+      const h = o.history[i];
+      if (!h) continue;
+      const dt = new Date(h.at || Date.now());
+      items.push({
+        id: `tl_oh_${o.id}_${i}`,
+        type: 'edit',
+        typeLabel: 'ویرایش',
+        icon: '✏️',
+        tone: 'gold',
+        ts: Number(h.at) || 0,
+        date: h.date || toJalaliISO(dt),
+        time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+        actor: h.by || 'کاربر',
+        title: `ویرایش سفارش #${faNumber(codeStr || o.id)} · ${h.field || 'تغییر'}`,
+        detail:
+          h.from !== undefined || h.to !== undefined
+            ? `از «${String(h.from ?? '—')}» به «${String(h.to ?? '—')}»`
+            : String(h.note || ''),
+      });
+    }
+  }
+
+  // ۳. پیام‌ها و پیامک‌های ارسالی ثبت‌شده در messageLog
+  for (const m of appState?.messageLog || []) {
+    if (!m || toCanonicalPhone(m.phone) !== canon) continue;
+    const dt = new Date(m.at || Date.now());
+    items.push({
+      id: `tl_msg_${m.id || items.length}`,
+      type: 'message',
+      typeLabel: 'پیام',
+      icon: '💬',
+      tone: 'ok',
+      ts: Number(m.at) || 0,
+      date: m.date || toJalaliISO(dt),
+      time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+      actor: m.by || 'اپراتور',
+      title: `ارسال پیام (${m.channel || 'پیام‌رسان'})${m.kind ? ` · ${m.kind}` : ''}`,
+      detail: cleanText(m.text || '', 220),
+    });
+  }
+
+  // ۴. یادداشت‌ها
+  if (profile.note) {
+    items.push({
+      id: `tl_note_main_${canon}`,
+      type: 'note',
+      typeLabel: 'یادداشت',
+      icon: '📝',
+      tone: 'muted',
+      ts: dateToTs(profile.lastOrderDate || toJalaliISO()) - 1000,
+      date: profile.lastOrderDate || '',
+      time: '',
+      actor: 'پروفایل',
+      title: 'یادداشت اصلی پروفایل',
+      detail: profile.note,
+    });
+  }
+  if (profile.feedback) {
+    items.push({
+      id: `tl_fb_${canon}`,
+      type: 'note',
+      typeLabel: 'یادداشت',
+      icon: '💭',
+      tone: 'warn',
+      ts: dateToTs(profile.lastOrderDate || toJalaliISO()) - 2000,
+      date: profile.lastOrderDate || '',
+      time: '',
+      actor: profile.name || 'مشتری',
+      title: 'پیشنهاد و انتقاد مشتری',
+      detail: profile.feedback,
+    });
+  }
+  for (let i = 0; i < (profile.expertNotes || []).length; i += 1) {
+    const n = profile.expertNotes[i];
+    if (!n?.text) continue;
+    items.push({
+      id: `tl_en_${canon}_${i}`,
+      type: 'note',
+      typeLabel: 'یادداشت',
+      icon: '🗒️',
+      tone: 'info',
+      ts: Number(n.at) || dateToTs(n.date || ''),
+      date: n.date || '',
+      time: '',
+      actor: n.by || n.operator || 'کارشناس',
+      title: 'یادداشت کارشناس',
+      detail: n.text,
+    });
+  }
+
+  // ۵. رویدادهای ممیزی مرتبط با کد سفارش‌های این مشتری
+  if (orderCodes.size > 0 && Array.isArray(appState?.auditLog)) {
+    for (const a of appState.auditLog) {
+      if (!a?.action) continue;
+      const act = String(a.action);
+      let matched = false;
+      for (const c of orderCodes) {
+        if (act.includes(`#${c}`)) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) continue;
+      const dt = new Date(a.at || Date.now());
+      items.push({
+        id: `tl_aud_${a.id || items.length}`,
+        type: 'edit',
+        typeLabel: 'ویرایش',
+        icon: '🛡️',
+        tone: 'muted',
+        ts: Number(a.at) || 0,
+        date: toJalaliISO(dt),
+        time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+        actor: a.actor || 'سیستم',
+        title: 'رویداد ثبت‌شده در ممیزی',
+        detail: act,
+      });
+    }
+  }
+
+  return items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+}
+
 export {
   toCanonicalPhone,
   formatDisplayPhone,
@@ -1967,6 +2206,7 @@ export {
   splitTasteValues,
   buildAllCustomerProfiles,
   buildDailyCallQueue,
+  buildCustomerTimeline,
   collectTasteAnalytics,
   exportCrm18Csv,
   downloadCrmEmptyTemplate,

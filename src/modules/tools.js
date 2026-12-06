@@ -124,7 +124,7 @@ function openUserPermsModal(ctx, user) {
         });
       });
 
-      body.querySelector('#usr-perm-form')?.addEventListener('submit', (e) => {
+      body.querySelector('#usr-perm-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const roleKey = body.querySelector('#up-role').value;
         const email = cleanText(body.querySelector('#up-email').value, 120).toLowerCase();
@@ -132,18 +132,19 @@ function openUserPermsModal(ctx, user) {
         const permissions = Array.from(body.querySelectorAll('[data-perm-chk]:checked')).map((cb) => cb.dataset.permChk);
         const canViewPrivate = sections.includes('priv') || roleKey === 'admin' || roleKey === 'accountant';
 
-        ctx.store.update((s) => {
-          const target = (s.users || []).find((x) => x.id === user.id);
-          if (!target) return;
-          target.roleKey = roleKey;
-          target.email = email;
-          target.sections = sections;
-          target.permissions = permissions;
-          target.canViewPrivate = canViewPrivate;
-        }, `به‌روزرسانی نقش و مجوزهای ریز همکار: ${user.name} (${roleKey})`);
-
-        close();
-        showToast('مجوزهای همکار ذخیره شد.', 'ok');
+        try {
+          await getActiveAdapter().updateMemberRole(user.id, {
+            roleKey,
+            email,
+            sections,
+            permissions,
+            canViewPrivate,
+          });
+          close();
+          showToast('مجوزهای همکار ذخیره شد.', 'ok');
+        } catch (err) {
+          showToast(`خطا در ذخیره مجوزها: ${err.message}`, 'bad');
+        }
       });
     },
   });
@@ -251,6 +252,7 @@ async function renderToolsView(root, ctx) {
           <button type="button" class="btn btn-sm btn-primary" id="bk-snap-now">📸 ثبت اسنپ‌شات فوری</button>
           <button type="button" class="btn btn-sm" id="bk-dl-json">⬇️ دانلود بکاپ کامل JSON</button>
           <button type="button" class="btn btn-sm" id="bk-up-json">⬆️ بازیابی از فایل JSON</button>
+          <button type="button" class="btn btn-sm btn-gold" id="bk-dl-standalone-html">📦 دانلود فایل HTML یکجا</button>
         </div>
         <p class="small muted">اسنپ‌شات‌های IndexedDB این دستگاه (${faNumber(snapshots.length)} نسخه):</p>
         ${
@@ -373,11 +375,12 @@ async function renderToolsView(root, ctx) {
               const permCount = Array.isArray(u.permissions)
                 ? u.permissions.length
                 : (ROLE_PRESETS[u.roleKey]?.permissions || []).length;
+              const isActive = u.active !== false;
               return `
             <div class="order-card">
               <div class="order-card-top">
                 <div>
-                  <strong>${esc(u.name)} ${isSelf ? '<span class="pill pill-info">شما (قفل ویرایش نقش)</span>' : ''}</strong>
+                  <strong>${esc(u.name)} ${isSelf ? '<span class="pill pill-info">شما (قفل ویرایش نقش)</span>' : ''} ${!isActive ? '<span class="pill pill-bad">غیرفعال</span>' : ''}</strong>
                   <div class="small muted">نقش: ${esc(ROLE_PRESETS[u.roleKey]?.label || u.roleKey)} · ${faNumber(permCount)} مجوز · ${u.canViewPrivate ? 'محرمانه باز' : 'محدود عملیاتی'}</div>
                 </div>
                 ${
@@ -385,6 +388,7 @@ async function renderToolsView(root, ctx) {
                     ? `<div class="toolbar">
                         <button type="button" class="btn btn-sm" data-usr-perms="${esc(u.id)}" ${isSelf ? 'disabled title="تغییر نقش خود مجاز نیست"' : ''}>🔐 مجوزها</button>
                         <button type="button" class="btn btn-sm" data-usr-priv="${esc(u.id)}" ${isSelf ? 'disabled' : ''}>${u.canViewPrivate ? '🔒 بستن محرمانه' : '🔓 محرمانه'}</button>
+                        <button type="button" class="btn btn-sm" data-usr-active="${esc(u.id)}" ${isSelf ? 'disabled' : ''}>${isActive ? '⏸ غیرفعال' : '▶ فعال‌سازی'}</button>
                         <button type="button" class="btn btn-sm btn-danger" data-usr-del="${esc(u.id)}" ${isSelf ? 'disabled' : ''}>حذف</button>
                       </div>`
                     : ''
@@ -740,29 +744,19 @@ async function renderToolsView(root, ctx) {
       `,
       onMount(body, close) {
         body.querySelector('#uf-cancel')?.addEventListener('click', close);
-        body.querySelector('#usr-form')?.addEventListener('submit', (e) => {
+        body.querySelector('#usr-form')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const name = cleanText(body.querySelector('#uf-name').value, 60);
           if (!name) return;
           const roleKey = body.querySelector('#uf-role').value;
           const canViewPrivate = body.querySelector('#uf-priv').checked;
-          const preset = ROLE_PRESETS[roleKey] || ROLE_PRESETS.operator;
-          const sections = Array.from(new Set([...(preset.sections || ['o', 'v2', 'w1']), ...(canViewPrivate ? ['priv'] : [])]));
-          ctx.store.update((s) => {
-            if (!Array.isArray(s.users)) s.users = [];
-            s.users.push({
-              id: uid('usr'),
-              name,
-              roleKey,
-              canViewPrivate,
-              sections,
-              permissions: [...(preset.permissions || [])],
-              active: true,
-            });
-            if (!s.lists.sellers.includes(name)) s.lists.sellers.push(name);
-          }, `افزودن همکار جدید: ${name}`);
-          close();
-          showToast('عضو جدید به تیم اضافه شد.', 'ok');
+          try {
+            await getActiveAdapter().createMember({ name, roleKey, canViewPrivate });
+            close();
+            showToast('عضو جدید به تیم اضافه شد.', 'ok');
+          } catch (err) {
+            showToast(`خطا در افزودن همکار: ${err.message}`, 'bad');
+          }
         });
       },
     });
@@ -777,7 +771,7 @@ async function renderToolsView(root, ctx) {
   });
 
   root.querySelectorAll('[data-usr-priv]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (!isAdmin) return;
       const id = btn.dataset.usrPriv;
       const target = (state.users || []).find((x) => x.id === id);
@@ -785,20 +779,36 @@ async function renderToolsView(root, ctx) {
         showToast('ویرایش دسترسی خود کاربر مجاز نیست.', 'bad');
         return;
       }
-      ctx.store.update((s) => {
-        const u = (s.users || []).find((x) => x.id === id);
-        if (!u) return;
-        u.canViewPrivate = !u.canViewPrivate;
-        const sec = new Set(Array.isArray(u.sections) ? u.sections : ROLE_PRESETS[u.roleKey]?.sections || ['o', 'v2', 'w1']);
-        if (u.canViewPrivate) sec.add('priv');
-        else sec.delete('priv');
-        u.sections = Array.from(sec);
-      }, `تغییر سطح دسترسی محرمانه همکار: ${target.name}`);
+      try {
+        await getActiveAdapter().updateMemberRole(id, { canViewPrivate: !target.canViewPrivate });
+        showToast('سطح دسترسی محرمانه به‌روزرسانی شد.', 'ok');
+      } catch (err) {
+        showToast(`خطا در تغییر دسترسی: ${err.message}`, 'bad');
+      }
+    });
+  });
+
+  root.querySelectorAll('[data-usr-active]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!isAdmin) return;
+      const id = btn.dataset.usrActive;
+      const target = (state.users || []).find((x) => x.id === id);
+      if (!target || isSameOperatorUser(target, state)) {
+        showToast('غیرفعال کردن حساب کاربری خودتان مجاز نیست.', 'bad');
+        return;
+      }
+      const nextActive = target.active === false;
+      try {
+        await getActiveAdapter().toggleMemberActive(id, nextActive);
+        showToast(nextActive ? 'همکار فعال شد.' : 'همکار غیرفعال شد.', 'ok');
+      } catch (err) {
+        showToast(`خطا در تغییر وضعیت همکار: ${err.message}`, 'bad');
+      }
     });
   });
 
   root.querySelectorAll('[data-usr-del]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (!isAdmin) return;
       const id = btn.dataset.usrDel;
       const target = (state.users || []).find((x) => x.id === id);
@@ -806,10 +816,12 @@ async function renderToolsView(root, ctx) {
         showToast('حذف حساب کاربری خودتان مجاز نیست.', 'bad');
         return;
       }
-      ctx.store.update((s) => {
-        s.users = (s.users || []).filter((x) => x.id !== id);
-      }, `حذف عضو تیم: ${target.name}`);
-      showToast('کاربر از فهرست تیم حذف شد.', 'ok');
+      try {
+        await getActiveAdapter().deleteMember(id);
+        showToast('کاربر از فهرست تیم حذف شد.', 'ok');
+      } catch (err) {
+        showToast(`خطا در حذف همکار: ${err.message}`, 'bad');
+      }
     });
   });
 
@@ -846,6 +858,24 @@ async function renderToolsView(root, ctx) {
   root.querySelector('#bk-dl-json')?.addEventListener('click', () => {
     exportFullBackupJson(ctx.store.getState());
     showToast('فایل پشتیبان JSON دانلود شد.', 'ok');
+  });
+  root.querySelector('#bk-dl-standalone-html')?.addEventListener('click', async () => {
+    try {
+      const res = await fetch('./emperor-leather-web.html', { cache: 'no-store' });
+      if (!res.ok) throw new Error('فایل روی سرور در دسترس نیست');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'emperor-leather-web.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('فایل یکجای emperor-leather-web.html دانلود شد.', 'ok');
+    } catch {
+      showToast('برای دانلود مستقیم از لینک /emperor-leather-web.html استفاده کنید.', 'warn');
+    }
   });
   root.querySelector('#bk-up-json')?.addEventListener('click', () => {
     const fileInput = document.getElementById('global-file-json');

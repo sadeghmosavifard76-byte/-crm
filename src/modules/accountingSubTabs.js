@@ -905,17 +905,46 @@ function renderLedgerTab(container, { summary, accData, role, actor, masked }) {
  * ۵. تب گزارش‌های سودآوری، پورسانت فروشندگان، LTV و لاگ ممیزی (Reports & Audit)
  * ============================================================================ */
 
-function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap, cxMap, role, masked }) {
+const reportSortState = {};
+
+function sortBreakdownList(tableId, list) {
+  const st = reportSortState[tableId] || { key: 'profit', dir: 'desc' };
+  const mul = st.dir === 'asc' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    if (st.key === 'label') return String(a.label || '').localeCompare(String(b.label || ''), 'fa') * mul;
+    return ((Number(a[st.key]) || 0) - (Number(b[st.key]) || 0)) * mul;
+  });
+}
+
+function renderReportsAuditTab(container, shared) {
+  const { ctx, state, summary, accData, omMap, cxMap, role, masked, month, deductCommission, openPaymentOrdersDialog } = shared;
   const bySeller = Reports.groupBreakdown(summary.rows, (r) => r.order.seller || 'نامشخص');
   const byCat = Reports.groupBreakdown(summary.rows, (r) => detectProductCategory(r.order.product));
   const bySup = Reports.groupBreakdown(summary.rows, (r) => normalizeSupplierName(r.order.supplier));
   const byPay = Reports.groupBreakdown(summary.rows, (r) => PAY_LABEL[r.payKey] || r.payKey);
   const byCity = Reports.groupBreakdown(summary.rows, (r) => r.order.city || 'نامشخص');
-  const byProd = Reports.groupBreakdown(summary.rows, (r) => r.order.product || 'نامشخص').slice(0, 15);
+  const byProd = Reports.groupBreakdown(summary.rows, (r) => r.order.product || 'نامشخص');
   const byColorSize = Reports.groupBreakdown(summary.rows, (r) => {
     const cs = detectColorAndSize(r.order.product, r.order.color, r.order.size);
     return `${cs.color || 'نامشخص'} · سایز ${cs.size || '—'}`;
-  }).slice(0, 15);
+  }).slice(0, 20);
+  const byMonth12 = Reports.computeMonthlyTrend(
+    state.orders,
+    accData,
+    omMap,
+    cxMap,
+    month || summary.month,
+    12,
+    { deductSellerCommission: !!deductCommission }
+  ).map((m) => ({
+    label: m.ym,
+    orders: m.orders || 0,
+    sales: m.sales || 0,
+    buyCost: m.buyCost || 0,
+    profit: m.profit || 0,
+    marginBp: m.marginBp || 0,
+    returnRateBp: 0,
+  }));
   const byReturnReason = Reports.groupBreakdown(
     summary.rows.filter((r) => r.om?.type === 'return' || r.om?.type === 'exchange'),
     (r) => r.fin?.returnReason || 'ثبت‌نشده'
@@ -927,34 +956,75 @@ function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap,
   const auditLogs = canAudit ? accRepo.getAuditLog().slice(0, 80) : [];
   const warnRetBp = accData.settings.returnRateWarnBp || 1000;
 
-  const renderGroupTable = (title, list) => `
-    <div class="panel">
-      <div class="panel-header"><h3>${esc(title)}</h3><span class="pill pill-info">${faNumber(list.length)} ردیف</span></div>
-      ${
-        list.length
-          ? `<div class="table-wrap">
-              <table>
-                <thead><tr><th>عنوان</th><th>سفارش</th><th>فروش خالص</th><th>سود</th><th>حاشیه</th><th>نرخ مرجوعی</th></tr></thead>
-                <tbody>
-                  ${list
-                    .map(
-                      (x) => `<tr>
-                        <td><strong>${esc(x.label)}</strong></td>
-                        <td>${faNumber(x.orders)}</td>
-                        <td>${esc(fmt(x.sales, masked))}</td>
-                        <td class="${x.profit >= 0 ? 'ok-text' : 'bad-text'}">${esc(fmt(x.profit, masked))}</td>
-                        <td>${Money.formatPctFromBp(x.marginBp)}</td>
-                        <td><span class="pill ${x.returnRateBp >= warnRetBp ? 'pill-bad' : 'pill-ok'}">${Money.formatPctFromBp(x.returnRateBp)}</span></td>
-                      </tr>`
-                    )
-                    .join('')}
-                </tbody>
-              </table>
-            </div>`
-          : '<div class="empty-state">داده‌ای برای این دوره ثبت نشده است.</div>'
-      }
-    </div>
-  `;
+  const sortedPay = sortBreakdownList('pay', byPay);
+
+  const renderGroupTable = (tableId, title, rawList, { clickablePay = false, showTotal = true } = {}) => {
+    const st = reportSortState[tableId] || { key: 'profit', dir: 'desc' };
+    const list = tableId === 'pay' ? sortedPay : sortBreakdownList(tableId, rawList);
+    const arrow = (k) => (st.key === k ? (st.dir === 'asc' ? ' ▴' : ' ▾') : '');
+    const thBtn = (k, lbl) => `<th><button type="button" class="btn-link small" data-rep-sort="${esc(tableId)}" data-rep-key="${esc(k)}">${esc(lbl)}${arrow(k)}</button></th>`;
+    const totOrders = list.reduce((a, x) => a + (x.orders || 0), 0);
+    const totSales = list.reduce((a, x) => a + (x.sales || 0), 0);
+    const totBuy = list.reduce((a, x) => a + (x.buyCost || 0), 0);
+    const totProfit = list.reduce((a, x) => a + (x.profit || 0), 0);
+    const totMargin = totSales > 0 ? Math.round((totProfit / totSales) * 10000) : 0;
+
+    return `
+      <div class="panel">
+        <div class="panel-header">
+          <h3>${esc(title)}</h3>
+          <span class="pill pill-info">${faNumber(list.length)} ردیف</span>
+        </div>
+        ${
+          list.length
+            ? `<div class="table-wrap scroll-y-md">
+                <table>
+                  <thead>
+                    <tr>
+                      ${thBtn('label', 'عنوان')}
+                      ${thBtn('orders', 'تعداد سفارش')}
+                      ${thBtn('sales', 'فروش خالص')}
+                      ${thBtn('buyCost', 'هزینه خرید')}
+                      ${thBtn('profit', 'سود')}
+                      ${thBtn('marginBp', 'درصد سود')}
+                      ${thBtn('returnRateBp', 'نرخ مرجوعی')}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${list
+                      .map(
+                        (x, idx) => `<tr ${clickablePay ? `class="acc-clickable-row" data-rep-pay-idx="${idx}"` : ''}>
+                          <td><strong>${esc(x.label)}</strong></td>
+                          <td>${faNumber(x.orders)}</td>
+                          <td>${esc(fmt(x.sales, masked))}</td>
+                          <td>${esc(fmt(x.buyCost || 0, masked))}</td>
+                          <td class="${x.profit >= 0 ? 'ok-text' : 'bad-text'}"><strong>${esc(fmt(x.profit, masked))}</strong></td>
+                          <td>${Money.formatPctFromBp(x.marginBp)}</td>
+                          <td><span class="pill ${x.returnRateBp >= warnRetBp ? 'pill-bad' : 'pill-ok'}">${Money.formatPctFromBp(x.returnRateBp)}</span></td>
+                        </tr>`
+                      )
+                      .join('')}
+                    ${
+                      showTotal
+                        ? `<tr>
+                            <td><strong>جمع کل</strong></td>
+                            <td><strong>${faNumber(totOrders)}</strong></td>
+                            <td><strong>${esc(fmt(totSales, masked))}</strong></td>
+                            <td><strong>${esc(fmt(totBuy, masked))}</strong></td>
+                            <td class="${totProfit >= 0 ? 'ok-text' : 'bad-text'}"><strong>${esc(fmt(totProfit, masked))}</strong></td>
+                            <td><strong>${Money.formatPctFromBp(totMargin)}</strong></td>
+                            <td>—</td>
+                          </tr>`
+                        : ''
+                    }
+                  </tbody>
+                </table>
+              </div>`
+            : '<div class="empty-state">داده‌ای برای این دوره ثبت نشده است.</div>'
+        }
+      </div>
+    `;
+  };
 
   container.innerHTML = `
     <div class="panel">
@@ -984,21 +1054,22 @@ function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap,
     </div>
 
     <div class="two-col">
-      ${renderGroupTable('👤 سودآوری به تفکیک فروشنده', bySeller)}
-      ${renderGroupTable('👜 سودآوری به تفکیک دسته‌ی محصول', byCat)}
+      ${renderGroupTable('seller', '👤 سودآوری به تفکیک فروشنده', bySeller)}
+      ${renderGroupTable('supplier', '🏭 سودآوری به تفکیک تأمین‌کننده', bySup)}
     </div>
     <div class="two-col">
-      ${renderGroupTable('🏭 سودآوری به تفکیک تأمین‌کننده', bySup)}
-      ${renderGroupTable('💳 سودآوری به تفکیک روش پرداخت', byPay)}
+      ${renderGroupTable('pay', '💳 سودآوری به تفکیک روش پرداخت (کلیک برای سفارش‌ها)', byPay, { clickablePay: true })}
+      ${renderGroupTable('month12', '📅 سودآوری به تفکیک ماه (۱۲ ماهه شمسی)', byMonth12, { showTotal: true })}
     </div>
     <div class="two-col">
-      ${renderGroupTable('📍 سودآوری به تفکیک شهر', byCity)}
-      ${renderGroupTable('↩️ گزارش دلایل مرجوعی و تعویض', byReturnReason)}
+      ${renderGroupTable('product', '🥾 سودآوری به تفکیک محصول (مدل · کامل)', byProd)}
+      ${renderGroupTable('cat', '👜 سودآوری به تفکیک دسته‌ی محصول', byCat)}
     </div>
     <div class="two-col">
-      ${renderGroupTable('🥾 سودآوری به تفکیک محصول (۱۵ برتر)', byProd)}
-      ${renderGroupTable('🎨 سودآوری به تفکیک رنگ و سایز (۱۵ برتر)', byColorSize)}
+      ${renderGroupTable('city', '📍 سودآوری به تفکیک شهر', byCity)}
+      ${renderGroupTable('returnReason', '↩️ گزارش دلایل مرجوعی و تعویض', byReturnReason, { showTotal: false })}
     </div>
+    ${renderGroupTable('colorSize', '🎨 سودآوری به تفکیک رنگ و سایز (۲۰ برتر)', byColorSize, { showTotal: false })}
 
     <div class="panel">
       <div class="panel-header">
@@ -1056,6 +1127,28 @@ function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap,
         : '<div class="panel small muted">🛡️ مشاهده لاگ ممیزی مالی فقط با مجوز سرپرست (acc.audit) در دسترس است.</div>'
     }
   `;
+
+  container.querySelectorAll('[data-rep-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tid = btn.dataset.repSort;
+      const key = btn.dataset.repKey;
+      const prev = reportSortState[tid] || { key: 'profit', dir: 'desc' };
+      reportSortState[tid] = {
+        key,
+        dir: prev.key === key && prev.dir === 'desc' ? 'asc' : 'desc',
+      };
+      renderReportsAuditTab(container, shared);
+    });
+  });
+
+  container.querySelectorAll('[data-rep-pay-idx]').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      const group = sortedPay[Number(tr.dataset.repPayIdx)];
+      if (group && openPaymentOrdersDialog) {
+        openPaymentOrdersDialog(group.label, group.rows || []);
+      }
+    });
+  });
 
   container.querySelectorAll('[data-ltv-prof]').forEach((btn) => {
     btn.addEventListener('click', () => ctx.actions.openCustomerProfile?.(btn.dataset.ltvProf));

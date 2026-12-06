@@ -9,7 +9,7 @@
  *    - عدم بازگردانی سفارش‌های بایگانی/حذف‌شده هنگام ادغام چنددستگاهی
  */
 
-import { sessionStore } from '../core/security.js';
+import { sessionStore, cleanText, uid, ROLE_PRESETS } from '../core/security.js';
 import { store } from '../core/store.js';
 import { crmRepo } from '../core/crmEngine.js';
 import { accRepo } from '../core/accountingEngine.js';
@@ -124,6 +124,80 @@ class LocalAdapter {
   async push() {
     await store.saveSnapshot();
     return { ok: true, message: 'اسنپ‌شات محلی با موفقیت ثبت شد.' };
+  }
+
+  async listMembers() {
+    return { ok: true, members: [...(store.getState().users || [])] };
+  }
+
+  async createMember({ name, email = '', roleKey = 'operator', canViewPrivate = false, sections, permissions } = {}) {
+    const cleanName = cleanText(name, 60);
+    if (!cleanName) throw new Error('نام همکار الزامی است.');
+    const preset = ROLE_PRESETS[roleKey] || ROLE_PRESETS.operator;
+    const finalSections = Array.isArray(sections)
+      ? sections
+      : Array.from(new Set([...(preset.sections || ['o', 'v2', 'w1']), ...(canViewPrivate ? ['priv'] : [])]));
+    const finalPerms = Array.isArray(permissions) ? permissions : [...(preset.permissions || [])];
+    const member = {
+      id: uid('usr'),
+      name: cleanName,
+      email: cleanText(email, 120).toLowerCase(),
+      roleKey,
+      canViewPrivate: Boolean(canViewPrivate || finalSections.includes('priv')),
+      sections: finalSections,
+      permissions: finalPerms,
+      active: true,
+    };
+    store.update((s) => {
+      if (!Array.isArray(s.users)) s.users = [];
+      s.users.push(member);
+      if (!s.lists.sellers.includes(cleanName)) s.lists.sellers.push(cleanName);
+    }, `افزودن همکار جدید: ${cleanName}`);
+    return { ok: true, member };
+  }
+
+  async updateMemberRole(id, { roleKey, email, canViewPrivate, sections, permissions } = {}) {
+    let updated = null;
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (!target) return;
+      if (roleKey !== undefined) target.roleKey = roleKey;
+      if (email !== undefined) target.email = cleanText(email, 120).toLowerCase();
+      if (Array.isArray(sections)) target.sections = sections;
+      if (Array.isArray(permissions)) target.permissions = permissions;
+      if (canViewPrivate !== undefined) {
+        target.canViewPrivate = Boolean(canViewPrivate);
+        const secSet = new Set(Array.isArray(target.sections) ? target.sections : ROLE_PRESETS[target.roleKey]?.sections || ['o', 'v2', 'w1']);
+        if (target.canViewPrivate) secSet.add('priv');
+        else secSet.delete('priv');
+        target.sections = Array.from(secSet);
+      }
+      updated = { ...target };
+    }, `به‌روزرسانی نقش و مجوزهای همکار (${id})`);
+    if (!updated) throw new Error('همکار مورد نظر یافت نشد.');
+    return { ok: true, member: updated };
+  }
+
+  async toggleMemberActive(id, active) {
+    let updated = null;
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (!target) return;
+      target.active = active !== undefined ? Boolean(active) : target.active === false;
+      updated = { ...target };
+    }, `تغییر وضعیت فعال/غیرفعال همکار (${id})`);
+    if (!updated) throw new Error('همکار مورد نظر یافت نشد.');
+    return { ok: true, member: updated };
+  }
+
+  async deleteMember(id) {
+    let removedName = '';
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (target) removedName = target.name || id;
+      s.users = (s.users || []).filter((x) => x.id !== id);
+    }, `حذف عضو تیم: ${removedName || id}`);
+    return { ok: true, id };
   }
 }
 
@@ -283,6 +357,64 @@ class DockerRestAdapter {
 
   async listServerBackups() {
     return this.#request('/backups');
+  }
+
+  async listMembers() {
+    const res = await this.#request('/members');
+    const members = Array.isArray(res?.members) ? res.members : Array.isArray(res) ? res : [];
+    store.update((s) => {
+      s.users = members;
+    }, 'دریافت فهرست اعضای تیم از سرور');
+    return { ok: true, members };
+  }
+
+  async createMember(payload) {
+    const res = await this.#request('/members', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const member = res?.member || res;
+    if (member?.id) {
+      store.update((s) => {
+        if (!Array.isArray(s.users)) s.users = [];
+        if (!s.users.some((u) => u.id === member.id)) s.users.push(member);
+        if (member.name && !s.lists.sellers.includes(member.name)) s.lists.sellers.push(member.name);
+      }, `ثبت همکار جدید روی سرور: ${member.name || ''}`);
+    }
+    return { ok: true, member };
+  }
+
+  async updateMemberRole(id, payload) {
+    const res = await this.#request(`/members/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    const member = res?.member || res;
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (target) Object.assign(target, payload, member && typeof member === 'object' ? member : {});
+    }, `به‌روزرسانی نقش و مجوز همکار روی سرور (${id})`);
+    return { ok: true, member };
+  }
+
+  async toggleMemberActive(id, active) {
+    const res = await this.#request(`/members/${encodeURIComponent(id)}/active`, {
+      method: 'PATCH',
+      body: JSON.stringify({ active: Boolean(active) }),
+    });
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (target) target.active = Boolean(active);
+    }, `تغییر وضعیت فعال بودن همکار روی سرور (${id})`);
+    return { ok: true, member: res?.member || { id, active: Boolean(active) } };
+  }
+
+  async deleteMember(id) {
+    await this.#request(`/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    store.update((s) => {
+      s.users = (s.users || []).filter((x) => x.id !== id);
+    }, `حذف عضو تیم روی سرور (${id})`);
+    return { ok: true, id };
   }
 }
 

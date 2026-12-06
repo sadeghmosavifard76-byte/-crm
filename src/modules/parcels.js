@@ -13,6 +13,8 @@ import { faNumber, normalizePersian, displayJalali, toJalaliISO } from '../core/
 import { ordersMetaRepo, matchAll, applyMatch } from '../core/ordersEngine.js';
 import { parsePostalReceiptText } from '../services/importExport.js';
 import { extractReceiptFromFile, openPostalPrintModal } from '../services/pdfReceiptService.js';
+import { openCameraBarcodeScannerModal } from '../services/barcodeScanner.js';
+import { openShippingLabelQrModal } from '../services/qrEncoder.js';
 import { openDialog, showToast, renderBarList } from '../ui/feedback.js';
 import { syncLinkOrderBack } from './ordersLinkModal.js';
 
@@ -64,6 +66,7 @@ function renderParcelsView(root, ctx) {
       <div class="panel-header">
         <h3>📮 جستجو، ورود رسید و تطبیق هوشمند پستی</h3>
         <div class="toolbar">
+          <button type="button" class="btn btn-sm" id="prc-scan-btn">📷 اسکن بارکد</button>
           ${canSmart ? '<button type="button" class="btn btn-sm btn-gold" id="prc-rematch-btn">🧠 تطبیق مجدد ارسال‌نشده‌ها</button>' : ''}
           <button type="button" class="btn btn-sm" id="prc-print-btn">🖨️ چاپ برچسب پستی</button>
           ${canImport ? '<button type="button" class="btn btn-primary btn-sm" id="prc-import-btn">📄 ورود رسید پست (PDF / متن / CSV)</button>' : ''}
@@ -102,6 +105,7 @@ function renderParcelsView(root, ctx) {
                   <div class="mono ltr small fw-bold">${esc(p.barcode)}</div>
                   <div class="order-actions">
                     <a class="btn btn-sm btn-primary" href="${safeUrl(`https://tracking.post.ir/?id=${encodeURIComponent(p.barcode)}`)}" target="_blank" rel="noopener noreferrer">پیگیری در پست ↗</a>
+                    <button type="button" class="btn btn-sm" data-prc-qr="${esc(p.id)}">🏷️ QR</button>
                     ${p.orderId ? `<button type="button" class="btn btn-sm" data-prc-ord="${esc(p.orderId)}">مشاهده سفارش</button>` : ''}
                   </div>
                 </article>`
@@ -160,6 +164,43 @@ function renderParcelsView(root, ctx) {
       renderParcelsView(root, ctx);
     });
   });
+  root.querySelector('#prc-scan-btn')?.addEventListener('click', () => {
+    openCameraBarcodeScannerModal({
+      title: '📷 اسکن بارکد مرسوله',
+      onDetected(code) {
+        const hitParcel = state.parcels.find((p) => String(p.barcode || '').includes(code));
+        if (hitParcel?.orderId) {
+          showToast(`سفارش متصل به بارکد ${code} باز شد.`, 'ok');
+          ctx.actions.openOrderDetail(hitParcel.orderId);
+          return;
+        }
+        searchQuery = code;
+        renderParcelsView(root, ctx);
+        showToast(hitParcel ? 'مرسوله در فهرست فیلتر شد.' : `جستجو برای بارکد ${code} انجام شد.`, hitParcel ? 'ok' : 'warn');
+      },
+    });
+  });
+
+  root.querySelectorAll('[data-prc-qr]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const prc = state.parcels.find((p) => p.id === btn.dataset.prcQr);
+      if (!prc) return;
+      const linked = prc.orderId ? state.orders.find((o) => o.id === prc.orderId) : null;
+      if (linked) {
+        openShippingLabelQrModal(ordersMetaRepo.enrichOrder(linked));
+      } else {
+        openShippingLabelQrModal({
+          code: '—',
+          customerName: prc.name || 'گیرنده',
+          city: prc.city || '',
+          date: prc.date || '',
+          barcode: prc.barcode,
+          parcel: { receiver: prc.name, city: prc.city, date: prc.date, barcode: prc.barcode },
+        });
+      }
+    });
+  });
+
   root.querySelectorAll('[data-prc-ord]').forEach((btn) => {
     btn.addEventListener('click', () => ctx.actions.openOrderDetail(btn.dataset.prcOrd));
   });

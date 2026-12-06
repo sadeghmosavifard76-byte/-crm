@@ -13,13 +13,16 @@
  */
 
 import { esc, safeUrl, cleanText, uid, can } from '../core/security.js';
-import { faNumber, formatToman, displayJalali, toJalaliISO } from '../core/jalali.js';
+import { faNumber, formatToman, parseAmount, displayJalali, toJalaliISO } from '../core/jalali.js';
 import { PAYMENT_METHODS } from '../core/store.js';
 import { SHIP_STATUSES, WORK_STATUSES, FOLLOWUP_STATUSES, ordersMetaRepo, checkManualBarcodeDuplicate, computeOrderDelayDays, validateOrderInput } from '../core/ordersEngine.js';
-import { toCanonicalPhone } from '../core/crmEngine.js';
+import { toCanonicalPhone, crmRepo } from '../core/crmEngine.js';
+import { RETURN_REASONS, accRepo } from '../core/accountingEngine.js';
 import { getOrderPhotos, addOrderPhoto, deleteOrderPhoto, daysUntilPhotoExpiry } from '../services/photoStore.js';
+import { renderQrSvg, buildTrackingQrPayload, openShippingLabelQrModal } from '../services/qrEncoder.js';
+import { openCameraBarcodeScannerModal } from '../services/barcodeScanner.js';
 import { copyToClipboard } from '../services/messaging.js';
-import { attachJalaliPickers } from '../ui/jalaliPicker.js';
+import { attachJalaliPickers, attachTomanFormatter } from '../ui/jalaliPicker.js';
 import { openDialog, showToast } from '../ui/feedback.js';
 import { syncLinkOrderBack } from './ordersLinkModal.js';
 
@@ -74,6 +77,15 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
 
   const shipMeta = SHIP_STATUSES[o.shipStatus] || SHIP_STATUSES.unshipped;
   const edits = ordersMetaRepo.getEdits(o.id);
+  const fieldHistory = Array.isArray(rawOrder.history) ? rawOrder.history : [];
+  const isMasked = ctx.store.isMoneyMasked?.() || false;
+  const fmtMoney = (v) => (isMasked ? '•••• تومان' : formatToman(v));
+  const crmOm = crmRepo.getData()?.om?.[o.id] || null;
+  const returnAmount = Number(rawOrder.returnInfo?.amount || (crmOm?.type === 'return' ? crmOm.returnAmount : 0) || 0);
+  const hasReturn = Boolean(rawOrder.returnInfo || crmOm?.type === 'return');
+  const qrMiniSvg = o.parcel?.barcode
+    ? renderQrSvg(buildTrackingQrPayload(o), { className: 'qr-svg-mini', label: 'کد QR رهگیری پستی' })
+    : '';
 
   // سفارش‌های دیگر همین مشتری
   const otherOrders = o.canonicalPhone
@@ -93,6 +105,7 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
             <span class="pill pill-info">کد سفارش: #${faNumber(o.oc || o.code)}</span>
             ${o.cc ? `<span class="pill pill-gold">کد مشتری: #${faNumber(o.cc)}</span>` : ''}
             ${o.rt === 'x' ? '<span class="pill pill-bad">🔄 نیاز به تعویض</span>' : ''}
+            ${hasReturn ? `<span class="pill pill-bad">↩️ مرجوعی (${fmtMoney(returnAmount)})</span>` : ''}
             ${o.archived ? '<span class="pill pill-muted">🗄️ بایگانی‌شده</span>' : ''}
           </div>
           <div class="toolbar">
@@ -138,8 +151,8 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
           <span><strong>شهر:</strong> ${esc(o.city || 'نامشخص')}</span>
           <span><strong>محصول:</strong> ${esc(o.product)}</span>
           <span><strong>رنگ / سایز:</strong> ${esc(o.color || '—')} / ${esc(o.size || '—')}</span>
-          <span><strong>مبلغ کل:</strong> ${formatToman(o.amountToman)}</span>
-          <span><strong>دریافتی / روش:</strong> ${formatToman(o.deposit || 0)} (${esc(PAYMENT_METHODS[o.paymentMethod] || o.paymentMethod || '—')})</span>
+          <span><strong>مبلغ کل:</strong> ${fmtMoney(o.amountToman)}</span>
+          <span><strong>دریافتی / روش:</strong> ${fmtMoney(o.deposit || 0)} (${esc(PAYMENT_METHODS[o.paymentMethod] || o.paymentMethod || '—')})</span>
           <span><strong>تأمین‌کننده:</strong> ${esc(o.sups.join(' + ') || o.supplier)}</span>
           <span><strong>کدپستی:</strong> <span class="ltr mono">${esc(o.postal_code || 'ثبت نشده')}</span></span>
         </div>
@@ -157,6 +170,7 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
               ? `<button type="button" class="btn btn-sm" data-cp="${esc(o.parcel.barcode)}" data-cp-lbl="بارکد">📋 کپی بارکد</button>`
               : ''
           }
+          <button type="button" class="btn btn-sm" id="od-qr-label">🏷️ برچسب QR پستی</button>
           ${o.displayPhone ? `<a class="btn btn-sm" href="${safeUrl(`tel:${o.displayPhone}`)}">📞 تماس</a>` : ''}
         </div>
 
@@ -172,11 +186,14 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
           </div>
           ${
             o.parcel
-              ? `<div class="order-meta">
-                   <span><strong>گیرنده:</strong> ${esc(o.parcel.receiver || o.customerName)}</span>
-                   <span><strong>شهر مقصد:</strong> ${esc(o.parcel.city || o.city || '—')}</span>
-                   <span><strong>تاریخ ارسال:</strong> ${displayJalali(o.parcel.date)}</span>
-                   <span><strong>بارکد:</strong> <span class="mono ltr">${esc(o.parcel.barcode)}</span></span>
+              ? `<div class="qr-label-grid">
+                   <div class="order-meta">
+                     <span><strong>گیرنده:</strong> ${esc(o.parcel.receiver || o.customerName)}</span>
+                     <span><strong>شهر مقصد:</strong> ${esc(o.parcel.city || o.city || '—')}</span>
+                     <span><strong>تاریخ ارسال:</strong> ${displayJalali(o.parcel.date)}</span>
+                     <span><strong>بارکد:</strong> <span class="mono ltr">${esc(o.parcel.barcode)}</span></span>
+                   </div>
+                   ${qrMiniSvg ? `<div class="qr-box">${qrMiniSvg}</div>` : ''}
                  </div>
                  <div class="toolbar">
                    <a class="btn btn-sm btn-primary" href="${safeUrl(`https://tracking.post.ir/?id=${encodeURIComponent(o.parcel.barcode)}`)}" target="_blank" rel="noopener noreferrer">🌐 استعلام در سایت پست ↗</a>
@@ -190,7 +207,10 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
               ? `<div class="form-grid-2">
                    <div class="field">
                      <label for="od-barcode">کد رهگیری ۲۴ رقمی</label>
-                     <input class="input ltr mono" id="od-barcode" maxlength="30" placeholder="۲۴ رقم کد رهگیری پست" value="${esc(o.parcel?.barcode || '')}" />
+                     <div class="toolbar">
+                       <input class="input ltr mono flex-1" id="od-barcode" maxlength="30" placeholder="۲۴ رقم کد رهگیری پست" value="${esc(o.parcel?.barcode || '')}" />
+                       <button type="button" class="btn btn-sm" id="od-scan-barcode" title="اسکن با دوربین یا بارکدخوان USB">📷 اسکن</button>
+                     </div>
                    </div>
                    <div class="field">
                      <label for="od-ship-date">تاریخ ارسال (شمسی)</label>
@@ -263,13 +283,19 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
             : ''
         }
 
-        <!-- سابقه تغییرات سفارش -->
+        <!-- سابقه تغییرات و تاریخچه فیلدبه‌فیلد سفارش -->
         ${
-          edits.length
+          fieldHistory.length || edits.length
             ? `<div class="panel pad-sm stack">
-                 <strong class="small">📜 سابقه ویرایش‌ها (${faNumber(edits.length)})</strong>
+                 <strong class="small">📜 سابقه‌ی این سفارش (${faNumber(fieldHistory.length + edits.length)} رویداد)</strong>
+                 ${fieldHistory
+                   .slice(0, 12)
+                   .map(
+                     (h) => `<div class="small muted">• ${esc(new Date(h.at).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' }))} · <strong>${esc(h.by || 'کاربر')}</strong> · <strong>${esc(h.field)}</strong>: «${esc(String(h.from ?? '—'))}» ← «${esc(String(h.to ?? '—'))}»</div>`
+                   )
+                   .join('')}
                  ${edits
-                   .slice(0, 5)
+                   .slice(0, 8)
                    .map(
                      (ed) => `<div class="small muted">• ${esc(new Date(ed.at).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' }))} · <strong>${esc(ed.by)}</strong>: ${esc(ed.summary)}</div>`
                    )
@@ -284,6 +310,7 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
           ${canAcc ? '<button type="button" class="btn btn-sm btn-primary" id="od-acc-edit">🧮 اعداد حسابداری</button>' : ''}
           ${canSms ? '<button type="button" class="btn btn-sm" id="od-msg-center">💬 مرکز پیام</button>' : ''}
           ${canEdit ? '<button type="button" class="btn btn-sm" id="od-edit">✏️ ویرایش کامل</button>' : ''}
+          ${canPay || canEdit ? '<button type="button" class="btn btn-sm btn-danger" id="od-return-btn">↩️ ثبت مرجوعی کامل / جزئی</button>' : ''}
           ${
             canArchive
               ? `<button type="button" class="btn btn-sm btn-danger" id="od-archive">${o.archived ? '↩ بازگردانی از بایگانی' : '🗄️ بایگانی سفارش'}</button>`
@@ -401,6 +428,24 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
         openOrderDetailModalUnified(ctx, o.id, { onEdit, onMessage });
       };
 
+      body.querySelector('#od-qr-label')?.addEventListener('click', () => {
+        openShippingLabelQrModal(o);
+      });
+
+      body.querySelector('#od-scan-barcode')?.addEventListener('click', () => {
+        openCameraBarcodeScannerModal({
+          title: `📷 اسکن بارکد سفارش #${faNumber(o.oc || o.code)}`,
+          onDetected(code) {
+            const inp = body.querySelector('#od-barcode');
+            if (inp) {
+              inp.value = code;
+              inp.focus();
+            }
+            showToast(`کد ${code} اسکن شد؛ برای ثبت دکمه ذخیره بارکد را بزنید.`, 'ok');
+          },
+        });
+      });
+
       body.querySelector('#od-save-barcode')?.addEventListener('click', () => {
         const rawBc = body.querySelector('#od-barcode')?.value.trim() || '';
         const rawDate = body.querySelector('#od-ship-date')?.value.trim() || toJalaliISO();
@@ -437,6 +482,162 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
         } else {
           commitManualBarcode(dupCheck.barcode, dateCheck.normalizedDate);
         }
+      });
+
+      // ثبت مرجوعی کامل یا جزئی با اتصال هم‌زمان به CRM، حسابداری و برگشت موجودی انبار
+      body.querySelector('#od-return-btn')?.addEventListener('click', () => {
+        const dlg = document.createElement('dialog');
+        dlg.className = 'app-dialog';
+        const defaultAmt = returnAmount > 0 ? returnAmount : (o.amountToman || 0);
+        dlg.innerHTML = `
+          <div class="dialog-header">
+            <h2>↩️ ثبت مرجوعی سفارش #${faNumber(o.oc || o.code)}</h2>
+            <button type="button" class="icon-btn" data-ret-close aria-label="بستن">✕</button>
+          </div>
+          <form id="od-ret-form" class="dialog-body stack">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="ret-kind">نوع مرجوعی</label>
+                <select class="select" id="ret-kind">
+                  <option value="full" ${!rawOrder.returnInfo || rawOrder.returnInfo.kind === 'full' ? 'selected' : ''}>مرجوعی کامل (کل مبلغ سفارش)</option>
+                  <option value="partial" ${rawOrder.returnInfo?.kind === 'partial' ? 'selected' : ''}>مرجوعی جزئی (مبلغ دلخواه)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="ret-amount">مبلغ برگشتی به مشتری (تومان)</label>
+                <input class="input ltr" id="ret-amount" data-toman-input inputmode="numeric" value="${esc(defaultAmt)}" />
+              </div>
+              <div class="field">
+                <label for="ret-reason">دلیل مرجوعی *</label>
+                <select class="select" id="ret-reason">
+                  ${RETURN_REASONS.map((r) => `<option value="${esc(r)}" ${rawOrder.returnInfo?.reason === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="ret-note">توضیح تکمیلی</label>
+                <input class="input" id="ret-note" placeholder="مثلاً تغییر سایز از ۴۲ به ۴۳" value="${esc(rawOrder.returnInfo?.note || '')}" />
+              </div>
+            </div>
+            <label class="small">
+              <input type="checkbox" id="ret-restock" checked />
+              برگشت کالا به موجودی انبار (+۱ عدد برای «${esc(o.product)}»)
+            </label>
+            <div class="toolbar justify-end">
+              <button type="button" class="btn btn-sm" data-ret-close>انصراف</button>
+              <button type="submit" class="btn btn-sm btn-danger">✔ ثبت نهایی مرجوعی</button>
+            </div>
+          </form>
+        `;
+        const closeRet = () => {
+          dlg.close();
+          dlg.remove();
+        };
+        dlg.querySelectorAll('[data-ret-close]').forEach((b) => b.addEventListener('click', closeRet));
+        attachTomanFormatter(dlg);
+
+        const kindSel = dlg.querySelector('#ret-kind');
+        const amtInp = dlg.querySelector('#ret-amount');
+        const syncKind = () => {
+          if (kindSel.value === 'full') {
+            amtInp.value = String(o.amountToman || 0);
+            amtInp.readOnly = true;
+          } else {
+            amtInp.readOnly = false;
+          }
+        };
+        kindSel?.addEventListener('change', syncKind);
+        syncKind();
+
+        dlg.querySelector('#od-ret-form')?.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const kind = kindSel.value === 'partial' ? 'partial' : 'full';
+          const refundAmt = kind === 'full' ? (o.amountToman || 0) : parseAmount(amtInp.value);
+          if (refundAmt <= 0 || refundAmt > (o.amountToman || refundAmt)) {
+            showToast('مبلغ مرجوعی باید بیشتر از صفر و حداکثر برابر مبلغ سفارش باشد.', 'bad');
+            return;
+          }
+          const reason = dlg.querySelector('#ret-reason').value || 'سایر';
+          const note = cleanText(dlg.querySelector('#ret-note').value, 240);
+          const restocked = Boolean(dlg.querySelector('#ret-restock').checked);
+          const actor = ctx.store.getState().settings.operatorName || 'کاربر';
+
+          // ۱) ثبت در CRM (om.type = 'return' بدون cancelled=true تا در گزارش فروش خالص و دلایل مرجوعی دقیق بیاید)
+          crmRepo.mutate((d) => {
+            d.om = d.om || {};
+            d.om[o.id] = {
+              ...(d.om[o.id] || {}),
+              type: 'return',
+              returnAmount: refundAmt,
+              cancelled: false,
+              updatedAt: Date.now(),
+            };
+          });
+
+          // ۲) همگام‌سازی دلیل مرجوعی در حسابداری
+          let accPeriodWarn = false;
+          try {
+            accRepo.saveOrderFin(o.id, o.date, { returnReason: reason, returnNote: note }, { actor });
+          } catch {
+            accPeriodWarn = true;
+          }
+
+          // ۳) برگشت کالا به انبار
+          if (restocked) {
+            const accFin = accRepo.getData()?.orderFin?.[o.id];
+            const unitCost = Number(accFin?.buy || o.accounting?.buyCost || 0);
+            accRepo.adjustInventory(
+              {
+                name: o.product,
+                color: o.color || '',
+                size: String(o.size || ''),
+                qtyDelta: 1,
+                unitCost,
+              },
+              actor
+            );
+          }
+
+          // ۴) ثبت در سفارش + سابقه فیلدبه‌فیلد + Audit Log
+          const retSummary = `${kind === 'full' ? 'مرجوعی کامل' : 'مرجوعی جزئی'} (${formatToman(refundAmt)}) — ${reason}`;
+          ctx.store.update((s) => {
+            const t = s.orders.find((x) => x.id === o.id);
+            if (t) {
+              t.returnInfo = {
+                kind,
+                amount: refundAmt,
+                reason,
+                note,
+                restocked,
+                at: Date.now(),
+                by: actor,
+              };
+              t.history = Array.isArray(t.history) ? t.history : [];
+              t.history.unshift({
+                at: Date.now(),
+                date: toJalaliISO(),
+                by: actor,
+                field: 'مرجوعی',
+                from: hasReturn ? `مرجوعی (${formatToman(returnAmount)})` : 'عادی',
+                to: retSummary + (restocked ? ' + برگشت به انبار' : ''),
+              });
+              if (t.history.length > 100) t.history.length = 100;
+              t.updatedAt = Date.now();
+            }
+          }, `ثبت ${retSummary} برای سفارش #${o.oc || o.code}`);
+
+          ordersMetaRepo.recordEdit(o.id, actor, retSummary);
+          closeRet();
+          showToast(
+            accPeriodWarn
+              ? 'مرجوعی و برگشت انبار ثبت شد (توجه: دوره حسابداری این ماه بسته است).'
+              : 'مرجوعی ثبت و در CRM، حسابداری و انبار اعمال شد ✔',
+            accPeriodWarn ? 'warn' : 'ok'
+          );
+          openOrderDetailModalUnified(ctx, o.id, { onEdit, onMessage });
+        });
+
+        document.body.appendChild(dlg);
+        dlg.showModal();
       });
 
       // پاک کردن بارکد با تأیید

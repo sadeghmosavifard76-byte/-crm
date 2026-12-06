@@ -44,6 +44,8 @@ const JS_ORDER = [
   'src/services/messaging.js',
   'src/services/pdfReceiptService.js',
   'src/services/photoStore.js',
+  'src/services/qrEncoder.js',
+  'src/services/barcodeScanner.js',
   'src/services/xlsxService.js',
   'src/ui/feedback.js',
   'src/ui/jalaliPicker.js',

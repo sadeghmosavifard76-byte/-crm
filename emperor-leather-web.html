@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'sha256-RVo4rhO55pCc0MkCEtiy9IBCG+k1CDqTO3XoDVb/g4Q='; style-src 'sha256-D7yVZTIUmVtDcDBInOmxKC7aEHtHxGD1PF4lDgBzWCE='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';"
+    content="default-src 'self'; script-src 'sha256-GOqhSYrupmsH2IZIqYeQ0QnO9Du+/WKb6qhS4fJZDLk='; style-src 'sha256-1wfvqW+cKtyLjgEFSC9KLF8TyYXv4xejstLP+RfSFZw='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';"
   />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#27180E" />
@@ -1634,6 +1634,76 @@ button.kpi-card:hover {
     gap: 6px 10px;
   }
 }
+
+/* فاز ۲، ۳ و ۴: برچسب QR پستی، اسکنر دوربین، دکمه مرتب‌سازی جدول و وضعیت‌های رنگی */
+.warn-text {
+  color: var(--warn);
+}
+.btn-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.btn-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.qr-label-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 480px) {
+  .qr-label-grid {
+    grid-template-columns: 1fr;
+    justify-items: stretch;
+  }
+}
+.qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: var(--radius-xs);
+  background: #ffffff;
+}
+.qr-svg {
+  width: 136px;
+  height: 136px;
+  display: block;
+}
+.qr-svg-mini {
+  width: 86px;
+  height: 86px;
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: #ffffff;
+}
+.scanner-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.scanner-video {
+  width: 100%;
+  max-height: 280px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--brand);
+  background: #000000;
+  object-fit: cover;
+}
 </style>
 </head>
 <body>
@@ -2306,17 +2376,18 @@ const PAYMENT_METHOD_KEYS = Object.freeze([
 const INSTALLMENT_PLATFORMS = Object.freeze(['snap', 'digi', 'torob']);
 
 const EXPENSE_CATEGORIES = Object.freeze([
-  { key: 'ads', label: 'تبلیغات و بازاریابی', icon: '📣' },
+  { key: 'pack', label: 'بسته‌بندی', icon: '📦' },
+  { key: 'gift', label: 'هدیه', icon: '🎁' },
+  { key: 'transport', label: 'حمل و پیک', icon: '🚚' },
+  { key: 'ads', label: 'تبلیغ و بازاریابی', icon: '📣' },
   { key: 'pay', label: 'حقوق و دستمزد پرسنل', icon: '👥' },
   { key: 'rent', label: 'اجاره و قبوض', icon: '🏢' },
-  { key: 'pack', label: 'بسته‌بندی و ارسال کلی', icon: '📦' },
   { key: 'internet', label: 'اینترنت، نرم‌افزار و سرور', icon: '🌐' },
   { key: 'photo', label: 'عکاسی، مدل و تولید محتوا', icon: '📸' },
   { key: 'bankfee', label: 'کارمزد بانکی و شاپرک', icon: '🏦' },
   { key: 'repair', label: 'تعمیرات و نگهداری', icon: '🛠️' },
-  { key: 'transport', label: 'حمل‌ونقل و پیک شهری', icon: '🚚' },
   { key: 'consulting', label: 'حسابداری، حقوقی و مشاوره', icon: '⚖️' },
-  { key: 'oth', label: 'سایر هزینه‌ها', icon: '🧾' },
+  { key: 'oth', label: 'سایر', icon: '🧾' },
 ]);
 
 const RETURN_REASONS = Object.freeze([
@@ -3203,6 +3274,11 @@ const Calc = Object.freeze({
       forecastProfit = Money.roundMoney((ordersProfit / todayP.d) * monthTotalDays) - fixedCosts;
     }
 
+    const confirmedOrderCount = rows.filter((r) => !r.cancelled && !r.depositOnly && !r.missingBuy).length;
+    const avgConfirmedProfit = confirmedOrderCount > 0 ? Money.roundMoney(confirmedProfit / confirmedOrderCount) : 0;
+    const sellerCommissions = Calc.calculateSellerCommissions(rows, accData.settings);
+    const sellerCommissionTotal = sellerCommissions.reduce((a, c) => a + c.commission, 0);
+
     return {
       startIso,
       endIso,
@@ -3210,10 +3286,13 @@ const Calc = Object.freeze({
       autoApproxBp,
       rows,
       orderCount: rows.filter((r) => !r.cancelled && !r.depositOnly).length,
+      confirmedOrderCount,
+      avgConfirmedProfit,
       grossSales,
       totalReturns,
       netSales,
       totalCommission,
+      sellerCommissionTotal,
       totalBuy,
       totalShipPack,
       totalOtherOrderCosts,
@@ -3236,10 +3315,47 @@ const Calc = Object.freeze({
       customerCostsTotal: cxCosts.total,
       customerCostsByPhone: cxCosts.byCustomer,
       finalProfit,
+      finalProfitAfterSellerCommission: finalProfit - sellerCommissionTotal,
       marginBp,
       breakEvenSales,
       forecastSales,
       forecastProfit,
+    };
+  },
+
+  /**
+   * تابع خالص محاسبه سود خالص ماهانه بعد از هزینه‌های متفرقه (فاز ۲):
+   * سود خالص ماه = Σ(فروش − قیمت خرید − مرجوعی − هزینه‌های مستقیم سفارش) − Σ(هزینه‌های متفرقه همان ماه) [− پورسانت فروشندگان در صورت فعال‌بودن]
+   */
+  calculateMonthlyNetProfit({ orders, accData, omMap, cxMap, month, deductSellerCommission = false }) {
+    const summary = Calc.calculatePeriodSummary({
+      orders,
+      accData,
+      omMap,
+      cxMap,
+      filters: { month },
+    });
+    const sellerCommission = summary.sellerCommissionTotal || 0;
+    const monthlyNetProfit = deductSellerCommission
+      ? summary.finalProfit - sellerCommission
+      : summary.finalProfit;
+    return {
+      month: summary.month,
+      grossSales: summary.grossSales,
+      totalReturns: summary.totalReturns,
+      netSales: summary.netSales,
+      totalBuy: summary.totalBuy,
+      ordersProfit: summary.ordersProfit,
+      confirmedOrderCount: summary.confirmedOrderCount,
+      missingBuyCount: summary.missingBuyCount,
+      avgConfirmedProfit: summary.avgConfirmedProfit,
+      expensesTotal: summary.expensesTotal,
+      customerCostsTotal: summary.customerCostsTotal,
+      sellerCommission,
+      deductSellerCommission: Boolean(deductSellerCommission),
+      netProfit: monthlyNetProfit,
+      marginBp: summary.netSales > 0 ? Math.round((monthlyNetProfit / summary.netSales) * 10000) : 0,
+      isApproximate: true,
     };
   },
 
@@ -3461,14 +3577,17 @@ const Reports = Object.freeze({
       if (r.cancelled || r.depositOnly) continue;
       const k = keyFn(r) || 'نامشخص';
       if (!map.has(k)) {
-        map.set(k, { label: k, orders: 0, sales: 0, profit: 0, returns: 0, returnCount: 0 });
+        map.set(k, { label: k, orders: 0, sales: 0, buyCost: 0, totalCosts: 0, profit: 0, returns: 0, returnCount: 0, rows: [] });
       }
       const g = map.get(k);
       g.orders += 1;
       g.sales += r.netSales;
+      g.buyCost += r.buy;
+      g.totalCosts += r.totalCosts;
       g.profit += r.profit;
       g.returns += Math.max(0, r.returnAmount);
       if (r.om?.type === 'return' || r.om?.type === 'exchange') g.returnCount += 1;
+      g.rows.push(r);
     }
     return Array.from(map.values())
       .map((g) => ({
@@ -3479,16 +3598,22 @@ const Reports = Object.freeze({
       .sort((a, b) => b.profit - a.profit);
   },
 
-  computeMonthlyTrend(orders, accData, omMap, cxMap, anchorYm, monthsCount = 6) {
+  computeMonthlyTrend(orders, accData, omMap, cxMap, anchorYm, monthsCount = 12, { deductSellerCommission = false } = {}) {
     const series = [];
     for (let i = monthsCount - 1; i >= 0; i -= 1) {
       const ym = Dates.shiftYM(anchorYm, -i);
       const s = Calc.calculatePeriodSummary({ orders, accData, omMap, cxMap, filters: { month: ym } });
+      const profitVal = deductSellerCommission ? s.finalProfit - (s.sellerCommissionTotal || 0) : s.finalProfit;
       series.push({
         ym,
+        orders: s.orderCount,
         sales: s.netSales,
-        profit: s.finalProfit,
+        buyCost: s.totalBuy,
+        ordersProfit: s.ordersProfit,
+        profit: profitVal,
         expenses: s.expensesTotal + s.customerCostsTotal,
+        commission: s.sellerCommissionTotal || 0,
+        marginBp: s.netSales > 0 ? Math.round((profitVal / s.netSales) * 10000) : 0,
       });
     }
     return series;
@@ -3711,6 +3836,14 @@ const Reports = Object.freeze({
     }));
   },
 
+  getCustomerLinkedExpenses(accData, phone) {
+    const canon = toCanonicalPhone(phone);
+    if (!canon) return [];
+    return (accData?.expenses || [])
+      .filter((e) => !e.deletedAt && toCanonicalPhone(e.customerPhone) === canon)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  },
+
   computeCustomerLtv(orders, accData, omMap, cxMap) {
     const activeOrders = (orders || []).filter((o) => !o.archived);
     const autoBp = Calc.computeAutoApproxBuyBp(activeOrders, accData.orderFin, omMap);
@@ -3742,8 +3875,16 @@ const Reports = Object.freeze({
     for (const [phone, cx] of Object.entries(cxMap || {})) {
       const totalCx = (cx.expenses || []).reduce((acc, x) => acc + Money.roundMoney(x.amount), 0);
       if (map.has(phone)) {
-        map.get(phone).cxCosts = totalCx;
+        map.get(phone).cxCosts += totalCx;
         if (cx.name) map.get(phone).name = cx.name;
+      }
+    }
+
+    for (const e of (accData?.expenses || [])) {
+      if (e.deletedAt || !e.customerPhone) continue;
+      const canon = toCanonicalPhone(e.customerPhone);
+      if (canon && map.has(canon)) {
+        map.get(canon).cxCosts += Money.roundMoney(e.amount);
       }
     }
 
@@ -4208,12 +4349,23 @@ class AccountingRepository {
       throw new ConflictError('این هزینه همزمان در جای دیگری تغییر کرده است.');
     }
 
+    const catKey = EXPENSE_CATEGORIES.some((c) => c.key === (input.category || input.type))
+      ? input.category || input.type
+      : 'oth';
+    const titleClean = cleanText(input.title || input.note, 220);
+    const linkedPhone = input.customerPhone ? toCanonicalPhone(input.customerPhone) : '';
+    const linkedOrderId = cleanText(input.orderId || '', 60);
+
     const record = {
       id: prev?.id || newUuid(),
-      type: EXPENSE_CATEGORIES.some((c) => c.key === input.type) ? input.type : 'oth',
+      type: catKey,
+      category: catKey,
+      title: titleClean,
       amount: amtCheck.value,
       date: parsedDate.iso,
-      note: cleanText(input.note, 220),
+      note: titleClean,
+      customerPhone: linkedPhone,
+      orderId: linkedOrderId,
       payMethod: Validator.normalizePayMethod(input.payMethod || 'cash'),
       accountId: cleanText(input.accountId || 'acc_bank_main', 60),
       receiptImg: imgCheck.value,
@@ -5257,6 +5409,7 @@ function buildAllCustomerProfiles(appState) {
 
   const today = toJalaliISO();
   const curJalaliYear = Number(today.slice(0, 4)) || 1405;
+  const inactiveDays = Math.max(7, Math.min(730, Number(appState?.settings?.inactiveDays) || 60));
   const profiles = [];
 
   for (const phone of phoneSet) {
@@ -5583,6 +5736,15 @@ function buildAllCustomerProfiles(appState) {
       tags.push({ key: 'churn', label: 'در خطر ریزش', tone: 'bad' });
     }
 
+    // سگمنت «خریدار قدیمی که مدتی نیامده»: حتماً حداقل ۲ خرید موفق/غیرکنسل و بیش از inactiveDays روز از آخرین خرید
+    p.inactiveDaysThreshold = inactiveDays;
+    if (p.orderCount >= 2 && p.daysSinceLastOrder !== null && p.daysSinceLastOrder > inactiveDays) {
+      p.isDormantBuyer = true;
+      tags.push({ key: 'dormant', label: 'خریدار قدیمی (مدتی نیامده)', tone: 'warn' });
+    } else {
+      p.isDormantBuyer = false;
+    }
+
     if (p.returnCount > 0 || p.exchangeCount > 0) {
       tags.push({ key: 'ret_ex', label: 'مرجوعی / تعویض', tone: 'warn' });
     }
@@ -5667,6 +5829,7 @@ function buildDailyCallQueue(profiles) {
     reminder: [],
     unshipped: [],
     churn: [],
+    dormant: [],
     post_purchase: [],
     lead: [],
     retry: [],
@@ -5734,6 +5897,19 @@ function buildDailyCallQueue(profiles) {
         phone: p.phone,
         name: p.name,
         reason: `${faNumber(p.daysSinceLastOrder)} روز از آخرین خرید گذشته · خالص ${formatToman(p.netSales)}`,
+        suggestedTopic: 'پیگیری ریزش',
+        netSales: p.netSales,
+        profile: p,
+      });
+    }
+
+    // 4b. خریدار قدیمی که مدتی نیامده (حداقل ۲ خرید و بیش از inactiveDays روز از آخرین خرید)
+    if (p.isDormantBuyer && !calledLast30) {
+      buckets.dormant.push({
+        type: 'dormant',
+        phone: p.phone,
+        name: p.name,
+        reason: `${faNumber(p.orderCount)} بار خرید کرده، ${faNumber(p.daysSinceLastOrder)} روز است نیامده`,
         suggestedTopic: 'پیگیری ریزش',
         netSales: p.netSales,
         profile: p,
@@ -5810,6 +5986,7 @@ function buildDailyCallQueue(profiles) {
   }
 
   buckets.churn.sort((a, b) => (b.netSales || 0) - (a.netSales || 0));
+  buckets.dormant.sort((a, b) => (b.netSales || 0) - (a.netSales || 0));
   return buckets;
 }
 
@@ -6105,7 +6282,7 @@ function callSortStamp(call) {
  * یکپارچه‌سازی تماس‌های ثبت‌شده دستی (state.calls) و گزارش‌های مرکز تلفن (crmRepo.pbxCalls) بدون تکرار
  */
 function collectUnifiedCalls(state, profiles = []) {
-  const data = crmRepo.get();
+  const data = crmRepo.getData();
   const profileByPhone = new Map();
   for (const p of profiles || []) {
     if (p?.phone) profileByPhone.set(p.phone, p);
@@ -6555,6 +6732,220 @@ function buildCallAnalyticsReport(allCalls, profiles = [], rangeSpec = { preset:
   };
 }
 
+/**
+ * ساخت خط زمانی واحد فعالیت‌های مشتری (تماس‌ها، پیام‌ها، سفارش‌ها، یادداشت‌ها و ویرایش سفارش‌ها)
+ * مرتب‌سازی از جدیدترین به قدیمی‌ترین با مشخص بودن زمان و شخص انجام‌دهنده
+ */
+function buildCustomerTimeline(profile, appState) {
+  if (!profile) return [];
+  const items = [];
+  const canon = toCanonicalPhone(profile.phone);
+
+  const epochOrd = jalaliToOrdinalDays('1348/10/11') || 492341;
+  const dateToTs = (jalaliDate, timeStr = '') => {
+    const ord = jalaliToOrdinalDays(jalaliDate);
+    if (ord === null) return 0;
+    const baseMs = (ord - epochOrd) * 86400000;
+    const tm = String(timeStr || '').match(/(\d{1,2}):(\d{2})/);
+    if (tm) return baseMs + (Number(tm[1]) * 3600 + Number(tm[2]) * 60) * 1000;
+    return baseMs;
+  };
+
+  // ۱. تماس‌های ثبت‌شده و خط تلفن (PBX)
+  const seenCallIds = new Set();
+  for (const c of profile.calls || []) {
+    seenCallIds.add(c.id);
+    items.push({
+      id: `tl_call_${c.id || items.length}`,
+      type: 'call',
+      typeLabel: 'تماس',
+      icon: c.direction === 'inbound' ? '📲' : '📞',
+      tone: c.missed || c.result === 'بی‌پاسخ' ? 'bad' : 'info',
+      ts: Number(c.ts) || dateToTs(c.date, c.time),
+      date: c.date || '',
+      time: c.time || '',
+      actor: c.operator || 'اپراتور',
+      title: `${c.direction === 'inbound' ? 'تماس ورودی' : 'تماس خروجی'} · ${c.topic || 'تماس'} (${c.result || 'ثبت‌شده'})`,
+      detail: c.summary || (c.durationSec ? `مدت مکالمه: ${formatDurationPersian(c.durationSec)}` : ''),
+    });
+  }
+  for (const x of profile.pbxCalls || []) {
+    if (x.id && seenCallIds.has(x.id)) continue;
+    items.push({
+      id: `tl_pbx_${x.id || items.length}`,
+      type: 'call',
+      typeLabel: 'تماس',
+      icon: '☎️',
+      tone: x.missed ? 'bad' : 'info',
+      ts: Number(x.ts) || dateToTs(x.date, x.time),
+      date: x.date || '',
+      time: x.time || '',
+      actor: x.extName || 'خط تلفن',
+      title: `${x.direction === 'inbound' ? 'ورودی خط تلفن' : 'خروجی خط تلفن'} · ${x.missed ? 'بی‌پاسخ' : 'پاسخ داده‌شد'}`,
+      detail: x.durationSec ? `مدت مکالمه: ${formatDurationPersian(x.durationSec)}` : '',
+    });
+  }
+
+  // ۲. سفارش‌ها و ویرایش‌های ثبت‌شده روی هر سفارش
+  const orderCodes = new Set();
+  for (const o of profile.orders || []) {
+    const codeStr = String(o.stableCode || o.code || '');
+    if (codeStr) orderCodes.add(codeStr);
+    items.push({
+      id: `tl_ord_${o.id}`,
+      type: 'order',
+      typeLabel: 'سفارش',
+      icon: '🛍️',
+      tone: o.om?.cancelled ? 'bad' : 'ok',
+      ts: Number(o.createdAt) || dateToTs(o.date),
+      date: o.date || '',
+      time: '',
+      actor: o.seller || 'سیستم',
+      title: `سفارش #${faNumber(codeStr || o.id)} · ${o.product || 'محصول'}`,
+      detail: `${o.color || '—'} / سایز ${o.size || '—'} · وضعیت: ${o.status || '—'}${o.barcode ? ` · بارکد: ${o.barcode}` : ''}`,
+    });
+
+    if (o.barcodeNotifiedAt) {
+      const dt = new Date(o.barcodeNotifiedAt);
+      items.push({
+        id: `tl_bcn_${o.id}`,
+        type: 'message',
+        typeLabel: 'پیام',
+        icon: '📦',
+        tone: 'ok',
+        ts: Number(o.barcodeNotifiedAt) || 0,
+        date: toJalaliISO(dt),
+        time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+        actor: o.barcodeNotifiedBy || 'اپراتور',
+        title: `اطلاع‌رسانی بارکد سفارش #${faNumber(codeStr || o.id)}`,
+        detail: o.parcel?.barcode || o.barcode || '',
+      });
+    }
+
+    for (let i = 0; i < (o.history || []).length; i += 1) {
+      const h = o.history[i];
+      if (!h) continue;
+      const dt = new Date(h.at || Date.now());
+      items.push({
+        id: `tl_oh_${o.id}_${i}`,
+        type: 'edit',
+        typeLabel: 'ویرایش',
+        icon: '✏️',
+        tone: 'gold',
+        ts: Number(h.at) || 0,
+        date: h.date || toJalaliISO(dt),
+        time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+        actor: h.by || 'کاربر',
+        title: `ویرایش سفارش #${faNumber(codeStr || o.id)} · ${h.field || 'تغییر'}`,
+        detail:
+          h.from !== undefined || h.to !== undefined
+            ? `از «${String(h.from ?? '—')}» به «${String(h.to ?? '—')}»`
+            : String(h.note || ''),
+      });
+    }
+  }
+
+  // ۳. پیام‌ها و پیامک‌های ارسالی ثبت‌شده در messageLog
+  for (const m of appState?.messageLog || []) {
+    if (!m || toCanonicalPhone(m.phone) !== canon) continue;
+    const dt = new Date(m.at || Date.now());
+    items.push({
+      id: `tl_msg_${m.id || items.length}`,
+      type: 'message',
+      typeLabel: 'پیام',
+      icon: '💬',
+      tone: 'ok',
+      ts: Number(m.at) || 0,
+      date: m.date || toJalaliISO(dt),
+      time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+      actor: m.by || 'اپراتور',
+      title: `ارسال پیام (${m.channel || 'پیام‌رسان'})${m.kind ? ` · ${m.kind}` : ''}`,
+      detail: cleanText(m.text || '', 220),
+    });
+  }
+
+  // ۴. یادداشت‌ها
+  if (profile.note) {
+    items.push({
+      id: `tl_note_main_${canon}`,
+      type: 'note',
+      typeLabel: 'یادداشت',
+      icon: '📝',
+      tone: 'muted',
+      ts: dateToTs(profile.lastOrderDate || toJalaliISO()) - 1000,
+      date: profile.lastOrderDate || '',
+      time: '',
+      actor: 'پروفایل',
+      title: 'یادداشت اصلی پروفایل',
+      detail: profile.note,
+    });
+  }
+  if (profile.feedback) {
+    items.push({
+      id: `tl_fb_${canon}`,
+      type: 'note',
+      typeLabel: 'یادداشت',
+      icon: '💭',
+      tone: 'warn',
+      ts: dateToTs(profile.lastOrderDate || toJalaliISO()) - 2000,
+      date: profile.lastOrderDate || '',
+      time: '',
+      actor: profile.name || 'مشتری',
+      title: 'پیشنهاد و انتقاد مشتری',
+      detail: profile.feedback,
+    });
+  }
+  for (let i = 0; i < (profile.expertNotes || []).length; i += 1) {
+    const n = profile.expertNotes[i];
+    if (!n?.text) continue;
+    items.push({
+      id: `tl_en_${canon}_${i}`,
+      type: 'note',
+      typeLabel: 'یادداشت',
+      icon: '🗒️',
+      tone: 'info',
+      ts: Number(n.at) || dateToTs(n.date || ''),
+      date: n.date || '',
+      time: '',
+      actor: n.by || n.operator || 'کارشناس',
+      title: 'یادداشت کارشناس',
+      detail: n.text,
+    });
+  }
+
+  // ۵. رویدادهای ممیزی مرتبط با کد سفارش‌های این مشتری
+  if (orderCodes.size > 0 && Array.isArray(appState?.auditLog)) {
+    for (const a of appState.auditLog) {
+      if (!a?.action) continue;
+      const act = String(a.action);
+      let matched = false;
+      for (const c of orderCodes) {
+        if (act.includes(`#${c}`)) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) continue;
+      const dt = new Date(a.at || Date.now());
+      items.push({
+        id: `tl_aud_${a.id || items.length}`,
+        type: 'edit',
+        typeLabel: 'ویرایش',
+        icon: '🛡️',
+        tone: 'muted',
+        ts: Number(a.at) || 0,
+        date: toJalaliISO(dt),
+        time: `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`,
+        actor: a.actor || 'سیستم',
+        title: 'رویداد ثبت‌شده در ممیزی',
+        detail: act,
+      });
+    }
+  }
+
+  return items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+}
+
 __exports.toCanonicalPhone = toCanonicalPhone;
 __exports.formatDisplayPhone = formatDisplayPhone;
 __exports.parseBirthdayInput = parseBirthdayInput;
@@ -6568,6 +6959,7 @@ __exports.normalizeSupplierName = normalizeSupplierName;
 __exports.splitTasteValues = splitTasteValues;
 __exports.buildAllCustomerProfiles = buildAllCustomerProfiles;
 __exports.buildDailyCallQueue = buildDailyCallQueue;
+__exports.buildCustomerTimeline = buildCustomerTimeline;
 __exports.collectTasteAnalytics = collectTasteAnalytics;
 __exports.exportCrm18Csv = exportCrm18Csv;
 __exports.downloadCrmEmptyTemplate = downloadCrmEmptyTemplate;
@@ -8310,7 +8702,7 @@ const { toJalaliISO, normalizePhone, jalaliToGregorian, toLatinDigits } = __requ
 const { APP_CONFIG } = __require("./config/app.config.js");
 
 const STORAGE_KEY = 'emperor_leather_state_v4';
-const CURRENT_SCHEMA_VERSION = 5;
+const CURRENT_SCHEMA_VERSION = 6;
 const BACKUP_DB_NAME = 'EmperorLeatherBackupsV4';
 const BACKUP_STORE_NAME = 'snapshots';
 
@@ -8664,6 +9056,7 @@ function createStarterState() {
     ],
     lists: createInitialLists(),
     templates: createDefaultTemplates(),
+    messageLog: [],
     auditLog: [
       {
         id: 'log_init',
@@ -8677,6 +9070,7 @@ function createStarterState() {
       operatorName: 'مدیر کل',
       activeRoleKey: 'admin',
       masked: false,
+      inactiveDays: 60,
       backendMode: APP_CONFIG.backendMode,
       domesticBaseUrl: APP_CONFIG.domesticServer.baseUrl,
       alerts: {
@@ -8785,8 +9179,29 @@ function migrateState(raw) {
     };
   });
 
-  if (state.settings && typeof state.settings === 'object' && typeof state.settings.masked !== 'boolean') {
-    state.settings = { ...state.settings, masked: false };
+  if (state.settings && typeof state.settings === 'object') {
+    if (typeof state.settings.masked !== 'boolean') {
+      state.settings = { ...state.settings, masked: false };
+    }
+    const inact = Number(state.settings.inactiveDays);
+    if (!Number.isFinite(inact) || inact < 7) {
+      state.settings = { ...state.settings, inactiveDays: 60 };
+    }
+  }
+
+  if (!Array.isArray(state.messageLog)) {
+    state.messageLog = [];
+  }
+
+  if (Array.isArray(state.orders)) {
+    state.orders = state.orders.map((o) => {
+      if (!o || typeof o !== 'object') return o;
+      return {
+        ...o,
+        history: Array.isArray(o.history) ? o.history : [],
+        barcodeNotifiedAt: o.barcodeNotifiedAt || (o.barcodeNotified ? (o.updatedAt || o.createdAt || null) : null),
+      };
+    });
   }
 
   if (fromVersion < CURRENT_SCHEMA_VERSION) {
@@ -8799,7 +9214,7 @@ function migrateState(raw) {
             id: `log_mig_v${CURRENT_SCHEMA_VERSION}`,
             at: Date.now(),
             actor: 'سیستم',
-            action: `مهاجرت خودکار اسکیمای داده از نسخه ${fromVersion} به ${CURRENT_SCHEMA_VERSION} (استانداردسازی تماس‌ها)`,
+            action: `مهاجرت خودکار اسکیمای داده از نسخه ${fromVersion} به ${CURRENT_SCHEMA_VERSION} (تماس‌ها، تاریخچه سفارش و پیام‌ها)`,
           },
           ...state.auditLog,
         ].slice(0, 300);
@@ -9120,6 +9535,7 @@ const uiState = {
   ordersPageSize: 50,
   showRecycleBin: false,
   masked: false,
+  deductCommission: false,
   locked: false,
   lastActivityAt: Date.now(),
 };
@@ -9170,20 +9586,20 @@ function faMonth(ym) {
   return String(ym).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 }
 
-/** نمودار ساده SVG روند ماهانه بدون کتابخانه خارجی و بدون inline style */
+/** نمودار ساده SVG روند ۱۲ ماهه شمسی بدون کتابخانه خارجی و بدون inline style */
 function buildSvgTrendChart(series, masked) {
   if (!series.length) return '<div class="empty-state">داده‌ای برای نمودار موجود نیست.</div>';
-  const W = 620;
-  const H = 200;
+  const W = Math.max(640, series.length * 72);
+  const H = 210;
   const padL = 16;
   const padR = 16;
   const padT = 20;
-  const padB = 34;
+  const padB = 36;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const maxVal = Math.max(1, ...series.map((s) => Math.max(s.sales, Math.abs(s.profit), s.expenses)));
   const slotW = plotW / series.length;
-  const barW = Math.max(8, Math.min(18, Math.floor(slotW / 4)));
+  const barW = Math.max(8, Math.min(16, Math.floor(slotW / 4)));
 
   const bars = series
     .map((s, idx) => {
@@ -9210,18 +9626,63 @@ function buildSvgTrendChart(series, masked) {
 
   return `
     <div class="svg-chart-wrap">
-      <svg class="acc-trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="نمودار روند ماهانه فروش، سود و هزینه">
-        <line class="svg-grid-line" x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" />
-        <line class="svg-grid-line" x1="${padL}" y1="${padT + Math.round(plotH / 2)}" x2="${W - padR}" y2="${padT + Math.round(plotH / 2)}" />
-        ${bars}
-      </svg>
+      <div class="svg-scroll-x">
+        <svg class="acc-trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="نمودار روند ماهانه فروش، سود و هزینه">
+          <line class="svg-grid-line" x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" />
+          <line class="svg-grid-line" x1="${padL}" y1="${padT + Math.round(plotH / 2)}" x2="${W - padR}" y2="${padT + Math.round(plotH / 2)}" />
+          ${bars}
+        </svg>
+      </div>
       <div class="toolbar small muted">
         <span class="pill pill-info">■ فروش خالص</span>
-        <span class="pill pill-ok">■ سود نهایی</span>
+        <span class="pill pill-ok">■ سود نهایی (تقریبی)</span>
         <span class="pill pill-bad">■ هزینه‌ها</span>
       </div>
     </div>
   `;
+}
+
+/** دیالوگ مشاهده لیست سفارش‌های یک روش پرداخت */
+function openPaymentOrdersDialog(ctx, payLabel, rows, masked, onUpdated = null) {
+  const role = ctx.store.getRoleState();
+  const canEdit = hasPermission(role, 'acc.edit');
+  openDialog({
+    title: `سفارش‌های روش پرداخت: ${payLabel} (${faNumber(rows.length)} سفارش)`,
+    html: rows.length
+      ? `<div class="table-wrap scroll-y-md">
+          <table>
+            <thead>
+              <tr><th>سفارش</th><th>تاریخ</th><th>مشتری</th><th>محصول</th><th>فروش خالص</th><th>بهای خرید</th><th>سود</th>${canEdit ? '<th>اقدام</th>' : ''}</tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map(
+                  (r) => `<tr>
+                    <td><strong>#${faNumber(r.order.code || r.orderId)}</strong></td>
+                    <td class="small">${esc(r.order.date)}</td>
+                    <td>${esc(r.order.customerName)}</td>
+                    <td class="small">${esc(r.order.product)}</td>
+                    <td>${esc(fmt(r.netSales, masked))}</td>
+                    <td>${esc(fmt(r.buy, masked, r.isEstimated))}</td>
+                    <td class="${r.profit >= 0 ? 'ok-text' : 'bad-text'}"><strong>${esc(fmt(r.profit, masked, r.isEstimated))}</strong></td>
+                    ${canEdit ? `<td><button type="button" class="btn btn-sm" data-pay-edit="${esc(r.orderId)}">✏️ مالی</button></td>` : ''}
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>`
+      : '<div class="empty-state">سفارشی با این روش پرداخت در دوره یافت نشد.</div>',
+    onMount(body, close) {
+      if (!canEdit) return;
+      body.querySelectorAll('[data-pay-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          close();
+          openOrderFinancialModal(ctx, btn.dataset.payEdit, onUpdated);
+        });
+      });
+    },
+  });
 }
 
 /** دیالوگ ویرایش سریع اعداد مالی یک سفارش (بخش ۴-۲) */
@@ -9477,7 +9938,8 @@ function renderAccountingView(root, ctx) {
   const ltvList = Reports.computeCustomerLtv(state.orders, accData, omMap, cxMap);
   const { alerts, insights } = Reports.buildAlertsAndInsights(summary, accData, receivables, ltvList);
   const isClosed = accRepo.isPeriodClosed(uiState.month);
-  const masked = uiState.masked;
+  const roleMasked = ctx.store.isMoneyMasked();
+  const masked = uiState.masked || roleMasked;
 
   const sellersList = Array.from(new Set(state.orders.map((o) => cleanText(o.seller, 60)).filter(Boolean)));
   const suppliersList = Array.from(new Set([
@@ -9495,8 +9957,8 @@ function renderAccountingView(root, ctx) {
             <span class="pill ${isClosed ? 'pill-bad' : 'pill-ok'}">${isClosed ? `🔒 ماه ${faMonth(uiState.month)} بسته است` : `📂 دوره ${faMonth(uiState.month)} باز`}</span>
           </div>
           <div class="toolbar">
-            <button type="button" class="btn btn-sm ${masked ? 'btn-gold' : ''}" id="acc-mask-btn" aria-label="حالت نمایش عمومی">
-              ${masked ? '👁️ نمایش مبالغ' : '🙈 حالت نمایش عمومی'}
+            <button type="button" class="btn btn-sm ${masked ? 'btn-gold' : ''}" id="acc-mask-btn" ${roleMasked ? 'disabled title="مبالغ برای نقش فعلی مخفی است"' : ''} aria-label="حالت نمایش عمومی">
+              ${roleMasked ? '🙈 مخفی (نقش محدود)' : masked ? '👁️ نمایش مبالغ' : '🙈 حالت نمایش عمومی'}
             </button>
             ${
               accRepo.canUndo()
@@ -9624,9 +10086,24 @@ function renderAccountingView(root, ctx) {
   });
 
   const bodyEl = root.querySelector('#acc-tab-body');
-  const shared = { ctx, state, summary, accData, omMap, cxMap, role, actor, masked, insights, isClosed };
+  const shared = {
+    ctx,
+    state,
+    summary,
+    accData,
+    omMap,
+    cxMap,
+    role,
+    actor,
+    masked,
+    insights,
+    isClosed,
+    month: uiState.month,
+    deductCommission: uiState.deductCommission,
+    openPaymentOrdersDialog: (payLabel, rows) => openPaymentOrdersDialog(ctx, payLabel, rows, masked, () => renderAccountingView(root, ctx)),
+  };
 
-  if (uiState.subTab === 'summary') renderSummaryTab(bodyEl, shared);
+  if (uiState.subTab === 'summary') renderSummaryTab(bodyEl, shared, () => renderAccountingView(root, ctx));
   else if (uiState.subTab === 'orders') renderOrdersTab(bodyEl, shared);
   else if (uiState.subTab === 'expenses') renderExpensesTab(bodyEl, shared);
   else if (uiState.subTab === 'receivables') renderReceivablesTab(bodyEl, shared);
@@ -9638,15 +10115,20 @@ function renderAccountingView(root, ctx) {
 }
 
 /* ============================================================================
- * زیرتب ۱: خلاصه و داشبورد سود و زیان + نمودار SVG + قفل دوره
+ * زیرتب ۱: خلاصه و داشبورد سود و زیان + نمودار SVG ۱۲ ماهه + قفل دوره
  * ============================================================================ */
 
-function renderSummaryTab(container, { state, summary, accData, omMap, cxMap, role, actor, masked, insights, isClosed }) {
+function renderSummaryTab(container, { ctx, state, summary, accData, omMap, cxMap, role, actor, masked, insights, isClosed, openPaymentOrdersDialog: openPayDlg }, rerender) {
   const prevYm = Dates.shiftYM(uiState.month, -1);
   const yoyYm = Dates.shiftYM(uiState.month, -12);
   const prevSummary = Calc.calculatePeriodSummary({ orders: state.orders, accData, omMap, cxMap, filters: { month: prevYm } });
   const yoySummary = Calc.calculatePeriodSummary({ orders: state.orders, accData, omMap, cxMap, filters: { month: yoyYm } });
-  const trend = Reports.computeMonthlyTrend(state.orders, accData, omMap, cxMap, uiState.month, 6);
+  const trend = Reports.computeMonthlyTrend(state.orders, accData, omMap, cxMap, uiState.month, 12, {
+    deductSellerCommission: uiState.deductCommission,
+  });
+  const byPay = Reports.groupBreakdown(summary.rows, (r) => PAY_LABEL[r.payKey] || r.payKey);
+  const activeFinalProfit = uiState.deductCommission ? summary.finalProfitAfterSellerCommission : summary.finalProfit;
+  const activeMarginBp = summary.netSales > 0 ? Math.round((activeFinalProfit / summary.netSales) * 10000) : 0;
   const canClose = hasPermission(role, 'acc.close');
   const canUnlock = hasPermission(role, 'acc.unlock');
 
@@ -9661,6 +10143,19 @@ function renderSummaryTab(container, { state, summary, accData, omMap, cxMap, ro
     <div class="print-only-header">
       <h1>گزارش سود و زیان «امپراطور چرم»</h1>
       <p>بازه گزارش: ${esc(summary.startIso)} تا ${esc(summary.endIso)} · تاریخ چاپ: ${esc(toJalaliISO())}</p>
+    </div>
+
+    <div class="panel pad-sm no-print">
+      <div class="toolbar justify-between">
+        <div class="small">
+          <strong>محاسبه سود خالص ماهانه:</strong>
+          <span class="muted">جمع فروش − جمع خرید − کارمزد و مالیات − ارسال/بسته‌بندی − هزینه‌های ثبت‌شده${uiState.deductCommission ? ' − پورسانت فروشندگان' : ''}</span>
+        </div>
+        <label class="small toolbar">
+          <input type="checkbox" id="sum-deduct-comm" ${uiState.deductCommission ? 'checked' : ''} />
+          کسر پورسانت فروشندگان (${esc(fmt(summary.sellerCommissionTotal || 0, masked))})
+        </label>
+      </div>
     </div>
 
     <div class="kpi-grid">
@@ -9689,10 +10184,10 @@ function renderSummaryTab(container, { state, summary, accData, omMap, cxMap, ro
         <strong class="kpi-value">${esc(fmt(summary.expensesTotal + summary.customerCostsTotal, masked))}</strong>
         <span class="kpi-sub">متفرقه: ${esc(fmt(summary.expensesTotal, masked))} · مشتریان: ${esc(fmt(summary.customerCostsTotal, masked))}</span>
       </div>
-      <div class="kpi-card ${summary.finalProfit >= 0 ? 'ok-bar' : 'bad-bar'}">
-        <span class="kpi-label">سود نهایی دوره</span>
-        <strong class="kpi-value ${summary.finalProfit >= 0 ? 'ok-text' : 'bad-text'}">${esc(fmt(summary.finalProfit, masked, summary.estimatedCount > 0))}</strong>
-        <span class="kpi-sub">حاشیه سود: <strong>${Money.formatPctFromBp(summary.marginBp)}</strong></span>
+      <div class="kpi-card ${activeFinalProfit >= 0 ? 'ok-bar' : 'bad-bar'}">
+        <span class="kpi-label">سود خالص ماهانه ${uiState.deductCommission ? '(با کسر پورسانت)' : ''}</span>
+        <strong class="kpi-value ${activeFinalProfit >= 0 ? 'ok-text' : 'bad-text'}">${esc(fmt(activeFinalProfit, masked, summary.estimatedCount > 0))}</strong>
+        <span class="kpi-sub">سود تقریبی است · حاشیه: <strong>${Money.formatPctFromBp(activeMarginBp)}</strong></span>
       </div>
     </div>
 
@@ -9710,7 +10205,7 @@ function renderSummaryTab(container, { state, summary, accData, omMap, cxMap, ro
       <div class="kpi-card">
         <span class="kpi-label">مقایسه با ماه قبل (${esc(faNumber(prevYm))})</span>
         <strong class="kpi-value">${deltaLabel(summary.netSales, prevSummary.netSales)} فروش</strong>
-        <span class="kpi-sub">سود: ${deltaLabel(summary.finalProfit, prevSummary.finalProfit)} · سال قبل (${esc(faNumber(yoyYm))}): ${deltaLabel(summary.netSales, yoySummary.netSales)}</span>
+        <span class="kpi-sub">سود: ${deltaLabel(activeFinalProfit, uiState.deductCommission ? prevSummary.finalProfitAfterSellerCommission : prevSummary.finalProfit)} · سال قبل (${esc(faNumber(yoyYm))}): ${deltaLabel(summary.netSales, yoySummary.netSales)}</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">کنسلی و بیعانه‌های باز (خارج از سود)</span>
@@ -9721,7 +10216,10 @@ function renderSummaryTab(container, { state, summary, accData, omMap, cxMap, ro
 
     <div class="two-col">
       <div class="panel">
-        <div class="panel-header"><h3>📈 روند ۶ ماهه (فروش، سود، هزینه)</h3></div>
+        <div class="panel-header">
+          <h3>📈 روند ۱۲ ماهه شمسی (فروش، سود، هزینه)</h3>
+          <span class="small muted">سود تقریبی است</span>
+        </div>
         ${buildSvgTrendChart(trend, masked)}
       </div>
 
@@ -9745,7 +10243,53 @@ function renderSummaryTab(container, { state, summary, accData, omMap, cxMap, ro
         }
       </div>
     </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h3>💳 تقسیم فروش ماهانه بر اساس روش پرداخت</h3>
+        <span class="small muted">روی هر ردیف کلیک کنید تا لیست سفارش‌های همان روش پرداخت باز شود</span>
+      </div>
+      ${
+        byPay.length
+          ? `<div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>روش پرداخت</th><th>تعداد سفارش</th><th>فروش خالص</th><th>بهای خرید</th><th>سود</th><th>سهم از فروش</th><th>درصد سود</th></tr>
+                </thead>
+                <tbody>
+                  ${byPay
+                    .map((g, idx) => {
+                      const shareBp = summary.netSales > 0 ? Math.round((g.sales / summary.netSales) * 10000) : 0;
+                      return `<tr class="acc-clickable-row" data-sum-pay-idx="${idx}">
+                        <td><strong>${esc(g.label)}</strong></td>
+                        <td>${faNumber(g.orders)}</td>
+                        <td>${esc(fmt(g.sales, masked))}</td>
+                        <td>${esc(fmt(g.buyCost, masked))}</td>
+                        <td class="${g.profit >= 0 ? 'ok-text' : 'bad-text'}"><strong>${esc(fmt(g.profit, masked))}</strong></td>
+                        <td><span class="pill pill-info">${Money.formatPctFromBp(shareBp)}</span></td>
+                        <td>${Money.formatPctFromBp(g.marginBp)}</td>
+                      </tr>`;
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+          : '<div class="empty-state">فروشی برای تفکیک روش پرداخت در این دوره ثبت نشده است.</div>'
+      }
+    </div>
   `;
+
+  container.querySelector('#sum-deduct-comm')?.addEventListener('change', (e) => {
+    uiState.deductCommission = e.target.checked;
+    if (rerender) rerender();
+  });
+
+  container.querySelectorAll('[data-sum-pay-idx]').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      const group = byPay[Number(tr.dataset.sumPayIdx)];
+      if (group) openPayDlg(group.label, group.rows || []);
+    });
+  });
 
   container.querySelector('#sum-close-period')?.addEventListener('click', () => {
     openInAppConfirm({
@@ -9786,6 +10330,19 @@ function renderOrdersTab(container, { ctx, summary, role, actor, masked }) {
   const visibleRows = summary.rows.slice(0, uiState.ordersPageSize);
 
   container.innerHTML = `
+    ${
+      missingRows.length
+        ? `<div class="panel pad-sm warn-bar">
+            <div class="toolbar justify-between">
+              <div class="stack">
+                <strong>⚠️ هشدار: ${faNumber(missingRows.length)} سفارش در این دوره بدون قیمت خرید هستند</strong>
+                <span class="small muted">سفارش‌های بدون قیمت خرید از میانگین سود قطعی حذف شده‌اند · میانگین سود قطعی (${faNumber(summary.confirmedOrderCount || 0)} سفارش): <strong>${esc(fmt(summary.avgConfirmedProfit || 0, masked))}</strong></span>
+              </div>
+              ${canMiss ? `<button type="button" class="btn btn-gold btn-sm" id="ord-warn-bulk-miss">⚡ تکمیل فوری (${faNumber(missingRows.length)})</button>` : ''}
+            </div>
+          </div>`
+        : ''
+    }
     <div class="panel">
       <div class="panel-header">
         <h3>🧾 سفارش‌های دوره (${faNumber(summary.rows.length)} سفارش · ${faNumber(missingRows.length)} ناقص)</h3>
@@ -9855,6 +10412,9 @@ function renderOrdersTab(container, { ctx, summary, role, actor, masked }) {
   container.querySelector('#ord-bulk-miss')?.addEventListener('click', () => {
     openBulkMissingBuyModal(ctx, missingRows, actor);
   });
+  container.querySelector('#ord-warn-bulk-miss')?.addEventListener('click', () => {
+    openBulkMissingBuyModal(ctx, missingRows, actor);
+  });
 
   container.querySelector('#ord-load-more')?.addEventListener('click', () => {
     uiState.ordersPageSize += 50;
@@ -9877,7 +10437,7 @@ function renderOrdersTab(container, { ctx, summary, role, actor, masked }) {
  * زیرتب ۳: هزینه‌های متفرقه + بودجه دسته‌ها + تکرار و استثنا + سطل بازیافت
  * ============================================================================ */
 
-function renderExpensesTab(container, { summary, accData, role, actor, masked }) {
+function renderExpensesTab(container, { ctx, summary, accData, role, actor, masked }) {
   const canView = hasPermission(role, 'acc.exp');
   const canAdd = hasPermission(role, 'acc.add');
   const canCsv = hasPermission(role, 'acc.csv');
@@ -9956,7 +10516,7 @@ function renderExpensesTab(container, { summary, accData, role, actor, masked })
         summary.expenseItems.length
           ? `<div class="table-wrap">
               <table>
-                <thead><tr><th>تاریخ</th><th>دسته</th><th>شرح</th><th>تکرار</th><th>مبلغ مؤثر</th><th>رسید</th><th class="no-print">عملیات</th></tr></thead>
+                <thead><tr><th>تاریخ</th><th>دسته</th><th>شرح و ارتباط</th><th>تکرار</th><th>مبلغ مؤثر</th><th>رسید</th><th class="no-print">عملیات</th></tr></thead>
                 <tbody>
                   ${summary.expenseItems
                     .map((e) => {
@@ -9965,7 +10525,12 @@ function renderExpensesTab(container, { summary, accData, role, actor, masked })
                       return `<tr>
                         <td class="small">${esc(e.effectiveDate)}</td>
                         <td>${esc(cat.icon)} ${esc(cat.label)}</td>
-                        <td>${esc(e.note)}${e.prorated ? ` <span class="pill pill-info">به‌نسبت ${faNumber(e.overlapDays)} روز</span>` : ''}</td>
+                        <td>
+                          ${esc(e.note || e.title)}
+                          ${e.prorated ? ` <span class="pill pill-info">به‌نسبت ${faNumber(e.overlapDays)} روز</span>` : ''}
+                          ${e.customerPhone ? ` <button type="button" class="pill pill-gold" data-exp-cust="${esc(e.customerPhone)}">👤 ${esc(e.customerPhone)}</button>` : ''}
+                          ${e.orderId ? ` <span class="pill pill-muted">🧾 #${esc(e.orderId)}</span>` : ''}
+                        </td>
                         <td><span class="pill ${e.recur?.every && e.recur.every !== 'none' ? 'pill-gold' : 'pill-info'}">${esc(recLbl)}</span></td>
                         <td><strong>${esc(fmt(e.effectiveAmount, masked))}</strong></td>
                         <td>${e.receiptImg ? `<button type="button" class="btn btn-sm" data-exp-img="${esc(e.id)}">🖼️ رسید</button>` : '—'}</td>
@@ -9986,9 +10551,13 @@ function renderExpensesTab(container, { summary, accData, role, actor, masked })
     </div>
   `;
 
+  container.querySelectorAll('[data-exp-cust]').forEach((btn) => {
+    btn.addEventListener('click', () => ctx.actions.openCustomerProfile?.(btn.dataset.expCust));
+  });
+
   container.querySelector('#exp-bin-btn')?.addEventListener('click', () => {
     uiState.showRecycleBin = !uiState.showRecycleBin;
-    renderExpensesTab(container, { summary, accData, role, actor, masked });
+    renderExpensesTab(container, { ctx, summary, accData, role, actor, masked });
   });
 
   container.querySelectorAll('[data-exp-restore]').forEach((btn) => {
@@ -10071,8 +10640,10 @@ function renderExpensesTab(container, { summary, accData, role, actor, masked })
               </select>
             </div>
             <div class="field"><label for="ex-until">تاریخ پایان تکرار (اختیاری)</label><input class="input ltr" id="ex-until" placeholder="YYYY/MM/DD" /></div>
+            <div class="field"><label for="ex-cust-phone">شماره مشتری مرتبط (اختیاری · نمایش در پروفایل مشتری)</label><input class="input ltr" id="ex-cust-phone" placeholder="0912..." /></div>
+            <div class="field"><label for="ex-order-id">سفارش مرتبط (اختیاری · کد یا شناسه)</label><input class="input ltr" id="ex-order-id" placeholder="مثلاً 1042" /></div>
           </div>
-          <div class="field"><label for="ex-note">توضیح هزینه *</label><input class="input" id="ex-note" required /></div>
+          <div class="field"><label for="ex-note">عنوان / توضیح هزینه *</label><input class="input" id="ex-note" required /></div>
           <div class="field">
             <label for="ex-img">تصویر رسید (JPG/PNG/WebP · حداکثر ۱.۵ مگابایت)</label>
             <input type="file" id="ex-img" accept="image/jpeg,image/png,image/webp" />
@@ -10108,18 +10679,25 @@ function renderExpensesTab(container, { summary, accData, role, actor, masked })
         body.querySelector('#exp-new-form')?.addEventListener('submit', (ev) => {
           ev.preventDefault();
           try {
+            const noteVal = body.querySelector('#ex-note').value;
+            const catVal = body.querySelector('#ex-type').value;
             accRepo.saveExpense({
-              type: body.querySelector('#ex-type').value,
+              type: catVal,
+              category: catVal,
+              title: noteVal,
               amount: body.querySelector('#ex-amt').value,
               date: body.querySelector('#ex-date').value,
               accountId: body.querySelector('#ex-acc').value,
-              note: body.querySelector('#ex-note').value,
+              note: noteVal,
+              customerPhone: body.querySelector('#ex-cust-phone').value.trim(),
+              orderId: body.querySelector('#ex-order-id').value.trim(),
               receiptImg: receiptDataUrl,
               recur: {
                 every: body.querySelector('#ex-recur').value,
                 until: body.querySelector('#ex-until').value.trim(),
               },
             }, { actor });
+            ctx.store.update(() => {}, `ثبت هزینه جدید (${cleanText(noteVal, 50)})`);
             showToast('هزینه ثبت شد.', 'ok');
             close();
           } catch (err) {
@@ -11222,17 +11800,46 @@ function renderLedgerTab(container, { summary, accData, role, actor, masked }) {
  * ۵. تب گزارش‌های سودآوری، پورسانت فروشندگان، LTV و لاگ ممیزی (Reports & Audit)
  * ============================================================================ */
 
-function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap, cxMap, role, masked }) {
+const reportSortState = {};
+
+function sortBreakdownList(tableId, list) {
+  const st = reportSortState[tableId] || { key: 'profit', dir: 'desc' };
+  const mul = st.dir === 'asc' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    if (st.key === 'label') return String(a.label || '').localeCompare(String(b.label || ''), 'fa') * mul;
+    return ((Number(a[st.key]) || 0) - (Number(b[st.key]) || 0)) * mul;
+  });
+}
+
+function renderReportsAuditTab(container, shared) {
+  const { ctx, state, summary, accData, omMap, cxMap, role, masked, month, deductCommission, openPaymentOrdersDialog } = shared;
   const bySeller = Reports.groupBreakdown(summary.rows, (r) => r.order.seller || 'نامشخص');
   const byCat = Reports.groupBreakdown(summary.rows, (r) => detectProductCategory(r.order.product));
   const bySup = Reports.groupBreakdown(summary.rows, (r) => normalizeSupplierName(r.order.supplier));
   const byPay = Reports.groupBreakdown(summary.rows, (r) => PAY_LABEL[r.payKey] || r.payKey);
   const byCity = Reports.groupBreakdown(summary.rows, (r) => r.order.city || 'نامشخص');
-  const byProd = Reports.groupBreakdown(summary.rows, (r) => r.order.product || 'نامشخص').slice(0, 15);
+  const byProd = Reports.groupBreakdown(summary.rows, (r) => r.order.product || 'نامشخص');
   const byColorSize = Reports.groupBreakdown(summary.rows, (r) => {
     const cs = detectColorAndSize(r.order.product, r.order.color, r.order.size);
     return `${cs.color || 'نامشخص'} · سایز ${cs.size || '—'}`;
-  }).slice(0, 15);
+  }).slice(0, 20);
+  const byMonth12 = Reports.computeMonthlyTrend(
+    state.orders,
+    accData,
+    omMap,
+    cxMap,
+    month || summary.month,
+    12,
+    { deductSellerCommission: !!deductCommission }
+  ).map((m) => ({
+    label: m.ym,
+    orders: m.orders || 0,
+    sales: m.sales || 0,
+    buyCost: m.buyCost || 0,
+    profit: m.profit || 0,
+    marginBp: m.marginBp || 0,
+    returnRateBp: 0,
+  }));
   const byReturnReason = Reports.groupBreakdown(
     summary.rows.filter((r) => r.om?.type === 'return' || r.om?.type === 'exchange'),
     (r) => r.fin?.returnReason || 'ثبت‌نشده'
@@ -11244,34 +11851,75 @@ function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap,
   const auditLogs = canAudit ? accRepo.getAuditLog().slice(0, 80) : [];
   const warnRetBp = accData.settings.returnRateWarnBp || 1000;
 
-  const renderGroupTable = (title, list) => `
-    <div class="panel">
-      <div class="panel-header"><h3>${esc(title)}</h3><span class="pill pill-info">${faNumber(list.length)} ردیف</span></div>
-      ${
-        list.length
-          ? `<div class="table-wrap">
-              <table>
-                <thead><tr><th>عنوان</th><th>سفارش</th><th>فروش خالص</th><th>سود</th><th>حاشیه</th><th>نرخ مرجوعی</th></tr></thead>
-                <tbody>
-                  ${list
-                    .map(
-                      (x) => `<tr>
-                        <td><strong>${esc(x.label)}</strong></td>
-                        <td>${faNumber(x.orders)}</td>
-                        <td>${esc(fmt(x.sales, masked))}</td>
-                        <td class="${x.profit >= 0 ? 'ok-text' : 'bad-text'}">${esc(fmt(x.profit, masked))}</td>
-                        <td>${Money.formatPctFromBp(x.marginBp)}</td>
-                        <td><span class="pill ${x.returnRateBp >= warnRetBp ? 'pill-bad' : 'pill-ok'}">${Money.formatPctFromBp(x.returnRateBp)}</span></td>
-                      </tr>`
-                    )
-                    .join('')}
-                </tbody>
-              </table>
-            </div>`
-          : '<div class="empty-state">داده‌ای برای این دوره ثبت نشده است.</div>'
-      }
-    </div>
-  `;
+  const sortedPay = sortBreakdownList('pay', byPay);
+
+  const renderGroupTable = (tableId, title, rawList, { clickablePay = false, showTotal = true } = {}) => {
+    const st = reportSortState[tableId] || { key: 'profit', dir: 'desc' };
+    const list = tableId === 'pay' ? sortedPay : sortBreakdownList(tableId, rawList);
+    const arrow = (k) => (st.key === k ? (st.dir === 'asc' ? ' ▴' : ' ▾') : '');
+    const thBtn = (k, lbl) => `<th><button type="button" class="btn-link small" data-rep-sort="${esc(tableId)}" data-rep-key="${esc(k)}">${esc(lbl)}${arrow(k)}</button></th>`;
+    const totOrders = list.reduce((a, x) => a + (x.orders || 0), 0);
+    const totSales = list.reduce((a, x) => a + (x.sales || 0), 0);
+    const totBuy = list.reduce((a, x) => a + (x.buyCost || 0), 0);
+    const totProfit = list.reduce((a, x) => a + (x.profit || 0), 0);
+    const totMargin = totSales > 0 ? Math.round((totProfit / totSales) * 10000) : 0;
+
+    return `
+      <div class="panel">
+        <div class="panel-header">
+          <h3>${esc(title)}</h3>
+          <span class="pill pill-info">${faNumber(list.length)} ردیف</span>
+        </div>
+        ${
+          list.length
+            ? `<div class="table-wrap scroll-y-md">
+                <table>
+                  <thead>
+                    <tr>
+                      ${thBtn('label', 'عنوان')}
+                      ${thBtn('orders', 'تعداد سفارش')}
+                      ${thBtn('sales', 'فروش خالص')}
+                      ${thBtn('buyCost', 'هزینه خرید')}
+                      ${thBtn('profit', 'سود')}
+                      ${thBtn('marginBp', 'درصد سود')}
+                      ${thBtn('returnRateBp', 'نرخ مرجوعی')}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${list
+                      .map(
+                        (x, idx) => `<tr ${clickablePay ? `class="acc-clickable-row" data-rep-pay-idx="${idx}"` : ''}>
+                          <td><strong>${esc(x.label)}</strong></td>
+                          <td>${faNumber(x.orders)}</td>
+                          <td>${esc(fmt(x.sales, masked))}</td>
+                          <td>${esc(fmt(x.buyCost || 0, masked))}</td>
+                          <td class="${x.profit >= 0 ? 'ok-text' : 'bad-text'}"><strong>${esc(fmt(x.profit, masked))}</strong></td>
+                          <td>${Money.formatPctFromBp(x.marginBp)}</td>
+                          <td><span class="pill ${x.returnRateBp >= warnRetBp ? 'pill-bad' : 'pill-ok'}">${Money.formatPctFromBp(x.returnRateBp)}</span></td>
+                        </tr>`
+                      )
+                      .join('')}
+                    ${
+                      showTotal
+                        ? `<tr>
+                            <td><strong>جمع کل</strong></td>
+                            <td><strong>${faNumber(totOrders)}</strong></td>
+                            <td><strong>${esc(fmt(totSales, masked))}</strong></td>
+                            <td><strong>${esc(fmt(totBuy, masked))}</strong></td>
+                            <td class="${totProfit >= 0 ? 'ok-text' : 'bad-text'}"><strong>${esc(fmt(totProfit, masked))}</strong></td>
+                            <td><strong>${Money.formatPctFromBp(totMargin)}</strong></td>
+                            <td>—</td>
+                          </tr>`
+                        : ''
+                    }
+                  </tbody>
+                </table>
+              </div>`
+            : '<div class="empty-state">داده‌ای برای این دوره ثبت نشده است.</div>'
+        }
+      </div>
+    `;
+  };
 
   container.innerHTML = `
     <div class="panel">
@@ -11301,21 +11949,22 @@ function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap,
     </div>
 
     <div class="two-col">
-      ${renderGroupTable('👤 سودآوری به تفکیک فروشنده', bySeller)}
-      ${renderGroupTable('👜 سودآوری به تفکیک دسته‌ی محصول', byCat)}
+      ${renderGroupTable('seller', '👤 سودآوری به تفکیک فروشنده', bySeller)}
+      ${renderGroupTable('supplier', '🏭 سودآوری به تفکیک تأمین‌کننده', bySup)}
     </div>
     <div class="two-col">
-      ${renderGroupTable('🏭 سودآوری به تفکیک تأمین‌کننده', bySup)}
-      ${renderGroupTable('💳 سودآوری به تفکیک روش پرداخت', byPay)}
+      ${renderGroupTable('pay', '💳 سودآوری به تفکیک روش پرداخت (کلیک برای سفارش‌ها)', byPay, { clickablePay: true })}
+      ${renderGroupTable('month12', '📅 سودآوری به تفکیک ماه (۱۲ ماهه شمسی)', byMonth12, { showTotal: true })}
     </div>
     <div class="two-col">
-      ${renderGroupTable('📍 سودآوری به تفکیک شهر', byCity)}
-      ${renderGroupTable('↩️ گزارش دلایل مرجوعی و تعویض', byReturnReason)}
+      ${renderGroupTable('product', '🥾 سودآوری به تفکیک محصول (مدل · کامل)', byProd)}
+      ${renderGroupTable('cat', '👜 سودآوری به تفکیک دسته‌ی محصول', byCat)}
     </div>
     <div class="two-col">
-      ${renderGroupTable('🥾 سودآوری به تفکیک محصول (۱۵ برتر)', byProd)}
-      ${renderGroupTable('🎨 سودآوری به تفکیک رنگ و سایز (۱۵ برتر)', byColorSize)}
+      ${renderGroupTable('city', '📍 سودآوری به تفکیک شهر', byCity)}
+      ${renderGroupTable('returnReason', '↩️ گزارش دلایل مرجوعی و تعویض', byReturnReason, { showTotal: false })}
     </div>
+    ${renderGroupTable('colorSize', '🎨 سودآوری به تفکیک رنگ و سایز (۲۰ برتر)', byColorSize, { showTotal: false })}
 
     <div class="panel">
       <div class="panel-header">
@@ -11373,6 +12022,28 @@ function renderReportsAuditTab(container, { ctx, state, summary, accData, omMap,
         : '<div class="panel small muted">🛡️ مشاهده لاگ ممیزی مالی فقط با مجوز سرپرست (acc.audit) در دسترس است.</div>'
     }
   `;
+
+  container.querySelectorAll('[data-rep-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tid = btn.dataset.repSort;
+      const key = btn.dataset.repKey;
+      const prev = reportSortState[tid] || { key: 'profit', dir: 'desc' };
+      reportSortState[tid] = {
+        key,
+        dir: prev.key === key && prev.dir === 'desc' ? 'asc' : 'desc',
+      };
+      renderReportsAuditTab(container, shared);
+    });
+  });
+
+  container.querySelectorAll('[data-rep-pay-idx]').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      const group = sortedPay[Number(tr.dataset.repPayIdx)];
+      if (group && openPaymentOrdersDialog) {
+        openPaymentOrdersDialog(group.label, group.rows || []);
+      }
+    });
+  });
 
   container.querySelectorAll('[data-ltv-prof]').forEach((btn) => {
     btn.addEventListener('click', () => ctx.actions.openCustomerProfile?.(btn.dataset.ltvProf));
@@ -11656,70 +12327,115 @@ __exports.renderAnalyticsView = renderAnalyticsView;
 
 __define("./src/modules/bulkMessaging.js", function(__require, __exports) {
 /**
- * ماژول ارسال نوبتی پیام انبوه + بانک عکس‌های آماده (Bulk Sequential Messaging)
+ * ماژول ارسال نوبتی پیام انبوه + چندعکس ضمیمه + صف پایدار قابل ادامه (Bulk Sequential Messaging)
  *
  * امکانات:
- * - انتخاب مخاطبان بر اساس دسته‌بندی (همه، ارسال‌نشده‌ها، اعضای طلایی/پرو/VIP، متولدین هفته، انتخاب دستی)
- * - بانک عکس‌های آماده (ذخیره فشرده در IndexedDB) و کپی سریع عکس برای پیست در پیام‌رسان‌ها
- * - ارسال نوبتی گام‌به‌گام (۱ از N) در پیامک، واتساپ، تلگرام، بله و ایتا با جایگذاری خودکار نام و کد سفارش
+ * - انتخاب مخاطبان بر اساس دسته‌بندی (همه، خریدار قدیمی مدتی نیامده، ارسال‌نشده‌ها، اعضای طلایی/پرو/VIP، متولدین ۱۴ روز آینده)
+ * - حذف خودکار شماره‌های تکراری بر اساس شماره نرمال‌شده (canonical phone)
+ * - امکان پیوست ۱ یا چند عکس (هر عکس ≤ ۲ مگابایت، فشرده در IndexedDB) و کپی سریع هر عکس
+ * - پیش‌نمایش زنده پیام با جایگذاری {name}، {code}، {product} و {barcode}
+ * - ذخیره وضعیت صف در localStorage تا کاربر بتواند بعد از بستن صفحه، دقیقاً از ادامه صف ادامه دهد
+ * - ثبت پیام‌های ارسالی در messageLog و لاگ ممیزی
  */
 
 const { store } = __require("./src/core/store.js");
-const { esc } = __require("./src/core/security.js");
-const { faNumber, daysUntilJalaliBirthday, normalizePhone } = __require("./src/core/jalali.js");
+const { esc, uid, cleanText } = __require("./src/core/security.js");
+const { faNumber, daysUntilJalaliBirthday, toJalaliISO } = __require("./src/core/jalali.js");
+const { buildAllCustomerProfiles, toCanonicalPhone, formatDisplayPhone } = __require("./src/core/crmEngine.js");
 const { MESSENGERS, renderTemplate, buildMessengerUrl, copyToClipboard } = __require("./src/services/messaging.js");
 const { listPromoPhotos, savePromoPhoto, deletePromoPhoto, copyDataUrlImageToClipboard } = __require("./src/services/photoStore.js");
 const { openDialog, showToast } = __require("./src/ui/feedback.js");
+
+const BULK_QUEUE_KEY = 'emperor_bulk_queue_v1';
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+
+function loadSavedBulkQueue() {
+  try {
+    const raw = localStorage.getItem(BULK_QUEUE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.queue) || parsed.queue.length === 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveBulkQueueState(payload) {
+  try {
+    if (!payload || !payload.queue?.length) {
+      localStorage.removeItem(BULK_QUEUE_KEY);
+      return;
+    }
+    localStorage.setItem(BULK_QUEUE_KEY, JSON.stringify({
+      ...payload,
+      savedAt: Date.now(),
+    }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function buildRecipientPool(segment) {
   const state = store.getState();
   const activeOrders = state.orders.filter((o) => !o.archived);
   const activeCustomers = state.customers.filter((c) => !c.archived);
 
-  // محاسبه مجموع خرید هر شماره برای سطح باشگاه
   const spendByPhone = new Map();
   const latestOrderByPhone = new Map();
   for (const o of activeOrders) {
-    const p = normalizePhone(o.phone);
-    if (!p) continue;
+    const canon = toCanonicalPhone(o.phone);
+    if (!canon) continue;
     if (o.status !== 'cancelled') {
-      spendByPhone.set(p, (spendByPhone.get(p) || 0) + (Number(o.amount) || 0));
+      spendByPhone.set(canon, (spendByPhone.get(canon) || 0) + (Number(o.amount) || 0));
     }
-    const prev = latestOrderByPhone.get(p);
+    const prev = latestOrderByPhone.get(canon);
     if (!prev || (o.createdAt || 0) > (prev.createdAt || 0)) {
-      latestOrderByPhone.set(p, o);
+      latestOrderByPhone.set(canon, o);
     }
   }
 
-  const mapByPhone = new Map();
+  // حذف قطعی تکراری‌ها بر اساس شماره نرمال‌شده (canonical)
+  const mapByCanon = new Map();
   const addEntry = (item) => {
-    const p = normalizePhone(item.phone);
-    if (!p || mapByPhone.has(p)) return;
-    const latest = latestOrderByPhone.get(p);
-    mapByPhone.set(p, {
-      phone: p,
+    const canon = toCanonicalPhone(item.phone);
+    if (!canon || mapByCanon.has(canon)) return;
+    const latest = latestOrderByPhone.get(canon);
+    mapByCanon.set(canon, {
+      canon,
+      phone: formatDisplayPhone(canon),
       name: item.name || item.customerName || 'مشتری گرامی',
       city: item.city || latest?.city || '',
       code: item.code || latest?.code || '',
       product: item.product || latest?.product || '',
       barcode: item.barcode || latest?.barcode || '',
       amount: item.amount || latest?.amount || 0,
-      spend: spendByPhone.get(p) || 0,
+      spend: spendByPhone.get(canon) || 0,
       birthday: item.birthday || '',
+      orderCount: item.orderCount || 0,
+      daysSinceLastOrder: item.daysSinceLastOrder ?? null,
     });
   };
 
-  if (segment === 'unshipped') {
+  if (segment === 'dormant') {
+    const profiles = buildAllCustomerProfiles(state);
+    profiles.filter((p) => p.isDormantBuyer).forEach((p) => addEntry({
+      phone: p.phone,
+      name: p.name,
+      city: p.city,
+      code: p.code,
+      orderCount: p.orderCount,
+      daysSinceLastOrder: p.daysSinceLastOrder,
+    }));
+  } else if (segment === 'unshipped') {
     activeOrders
       .filter((o) => o.status === 'pending' || o.status === 'packing')
       .forEach(addEntry);
   } else if (segment === 'vip') {
-    activeCustomers.forEach((c) => {
-      const p = normalizePhone(c.phone);
-      const spend = spendByPhone.get(p) || 0;
-      const pts = Math.floor(spend / 1000000) * 10 + (Number(c.bonusPoints) || 0);
-      if (pts >= 80 || spend >= 6000000) addEntry(c);
-    });
+    const profiles = buildAllCustomerProfiles(state);
+    profiles
+      .filter((p) => p.isBuyer && (p.tier === 'Gold' || p.tier === 'Pro' || p.netSales >= 6000000))
+      .forEach((p) => addEntry({ phone: p.phone, name: p.name, city: p.city, code: p.code }));
   } else if (segment === 'birthdays') {
     activeCustomers.forEach((c) => {
       const days = daysUntilJalaliBirthday(c.birthday);
@@ -11730,21 +12446,38 @@ function buildRecipientPool(segment) {
     activeOrders.forEach(addEntry);
   }
 
-  return Array.from(mapByPhone.values());
+  return Array.from(mapByCanon.values());
 }
 
 async function openBulkMessagingModal(initialSegment = 'all') {
   let segment = initialSegment;
   let channel = 'whatsapp';
-  let templateBody = store.getState().templates[0]?.body || 'سلام {name} عزیز 🌹\nپیام ویژه از امپراطور چرم:';
+  let templateBody = store.getState().templates[0]?.body || 'سلام {name} عزیز 🌹\nکد شما: {code}\nپیام ویژه از امپراطور چرم:';
   let selectedPhones = new Set();
-  let selectedPhotoId = '';
+  let selectedPhotoIds = new Set();
   let promoPhotos = await listPromoPhotos();
 
-  // وضعیت صف ارسال نوبتی
+  // وضعیت صف ارسال نوبتی (قابل بازیابی از localStorage)
+  let savedResume = loadSavedBulkQueue();
   let queue = [];
   let queueIdx = 0;
   let sentSet = new Set();
+
+  const persistQueue = () => {
+    if (!queue.length) {
+      saveBulkQueueState(null);
+      return;
+    }
+    saveBulkQueueState({
+      segment,
+      channel,
+      templateBody,
+      selectedPhotoIds: Array.from(selectedPhotoIds),
+      queue,
+      queueIdx,
+      sentPhones: Array.from(sentSet),
+    });
+  };
 
   const syncPool = () => {
     const pool = buildRecipientPool(segment);
@@ -11754,12 +12487,32 @@ async function openBulkMessagingModal(initialSegment = 'all') {
 
   let pool = syncPool();
 
+  const logSentMessage = (recipient, text) => {
+    const actor = store.getState().settings.operatorName || 'اپراتور';
+    store.update((s) => {
+      s.messageLog = Array.isArray(s.messageLog) ? s.messageLog : [];
+      s.messageLog.unshift({
+        id: uid('msg'),
+        phone: recipient.phone,
+        name: recipient.name,
+        channel,
+        kind: 'پیام انبوه',
+        text: cleanText(text, 400),
+        photoCount: selectedPhotoIds.size,
+        date: toJalaliISO(),
+        at: Date.now(),
+        by: actor,
+      });
+      if (s.messageLog.length > 1000) s.messageLog.length = 1000;
+    }, `ارسال پیام انبوه به ${recipient.name}`);
+  };
+
   const renderModal = (bodyEl) => {
     const state = store.getState();
-    const activePhoto = promoPhotos.find((p) => p.id === selectedPhotoId) || null;
+    const activePhotos = promoPhotos.filter((p) => selectedPhotoIds.has(p.id));
 
     if (queue.length > 0) {
-      const current = queue[queueIdx];
+      const current = queue[queueIdx] || queue[0];
       const msgText = renderTemplate(templateBody, current);
       const url = buildMessengerUrl(channel, current.phone, msgText);
       const pct = Math.round((sentSet.size / queue.length) * 100);
@@ -11772,16 +12525,17 @@ async function openBulkMessagingModal(initialSegment = 'all') {
               <span class="pill pill-ok">ارسال‌شده: ${faNumber(sentSet.size)}</span>
             </div>
             <progress class="bar-progress ok mt-2" max="100" value="${pct}"></progress>
+            <div class="small muted mt-1">وضعیت صف به‌صورت خودکار ذخیره می‌شود؛ هر زمان می‌توانید صفحه را ببندید و بعداً از همین نقطه ادامه دهید.</div>
           </div>
 
           <div class="card">
             <div class="toolbar justify-between">
               <div>
                 <strong>${esc(current.name)}</strong>
-                <div class="muted small mono">${esc(current.phone)} · ${esc(current.city || '—')}</div>
+                <div class="muted small mono">${esc(current.phone)} · ${esc(current.city || '—')}${current.code ? ` · کد #${faNumber(current.code)}` : ''}</div>
               </div>
               <span class="pill ${sentSet.has(current.phone) ? 'pill-ok' : 'pill-warn'}">
-                ${sentSet.has(current.phone) ? 'تیک خورده' : 'در نوبت'}
+                ${sentSet.has(current.phone) ? 'ارسال شد ✓' : 'در نوبت'}
               </span>
             </div>
             <label class="field mt-2">
@@ -11789,12 +12543,21 @@ async function openBulkMessagingModal(initialSegment = 'all') {
               <textarea id="bulk-step-text" rows="4">${esc(msgText)}</textarea>
             </label>
             ${
-              activePhoto
-                ? `<div class="toolbar mt-2">
-                    <img src="${esc(activePhoto.dataUrl)}" alt="${esc(activePhoto.title)}" class="promo-mini-img" />
-                    <div class="flex-1">
-                      <div class="small fw-bold">عکس ضمیمه: ${esc(activePhoto.title)}</div>
-                      <button type="button" class="btn btn-sm mt-1" id="bulk-copy-photo">📋 کپی عکس در کلیپ‌بورد (برای Paste)</button>
+              activePhotos.length
+                ? `<div class="stack mt-2">
+                    <div class="small fw-bold">🖼️ عکس‌های ضمیمه‌شده (${faNumber(activePhotos.length)} عکس · کلیک برای کپی):</div>
+                    <div class="photo-grid">
+                      ${activePhotos
+                        .map(
+                          (ph) => `<div class="photo-thumb">
+                            <img src="${esc(ph.dataUrl)}" alt="${esc(ph.title)}" />
+                            <div class="photo-thumb-bar">
+                              <span class="small">${esc(ph.title)}</span>
+                              <button type="button" class="btn btn-sm" data-bulk-copy-photo="${esc(ph.id)}">📋 کپی</button>
+                            </div>
+                          </div>`
+                        )
+                        .join('')}
                     </div>
                   </div>`
                 : ''
@@ -11811,9 +12574,9 @@ async function openBulkMessagingModal(initialSegment = 'all') {
             </div>
             <div class="toolbar">
               <button type="button" class="btn btn-gold btn-sm" id="bulk-next">
-                ${queueIdx + 1 < queue.length ? '✓ ثبت و نفر بعدی' : '✓ پایان ارسال'}
+                ${queueIdx + 1 < queue.length ? '✓ ارسال شد و بعدی' : '✓ پایان ارسال'}
               </button>
-              <button type="button" class="btn btn-sm" id="bulk-back-config">بازگشت به تنظیمات</button>
+              <button type="button" class="btn btn-sm btn-danger" id="bulk-cancel-queue">لغو صف</button>
             </div>
           </div>
         </div>
@@ -11825,52 +12588,96 @@ async function openBulkMessagingModal(initialSegment = 'all') {
         showToast(ok ? 'متن در کلیپ‌بورد کپی شد.' : 'کپی ناموفق بود.', ok ? 'ok' : 'bad');
       });
 
-      bodyEl.querySelector('#bulk-copy-photo')?.addEventListener('click', async () => {
-        if (!activePhoto) return;
-        const ok = await copyDataUrlImageToClipboard(activePhoto.dataUrl);
-        showToast(
-          ok ? 'عکس در کلیپ‌بورد کپی شد؛ در پیام‌رسان Paste کنید.' : 'مرورگر کپی مستقیم عکس را پشتیبانی نکرد.',
-          ok ? 'ok' : 'warn'
-        );
+      bodyEl.querySelectorAll('[data-bulk-copy-photo]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const ph = activePhotos.find((x) => x.id === btn.dataset.bulkCopyPhoto);
+          if (!ph) return;
+          const ok = await copyDataUrlImageToClipboard(ph.dataUrl);
+          showToast(
+            ok ? `عکس «${ph.title}» در کلیپ‌بورد کپی شد؛ در پیام‌رسان Paste کنید.` : 'مرورگر کپی مستقیم عکس را پشتیبانی نکرد.',
+            ok ? 'ok' : 'warn'
+          );
+        });
       });
 
       bodyEl.querySelector('#bulk-open-link')?.addEventListener('click', () => {
-        sentSet.add(current.phone);
+        const txt = bodyEl.querySelector('#bulk-step-text')?.value || msgText;
+        if (!sentSet.has(current.phone)) {
+          sentSet.add(current.phone);
+          logSentMessage(current, txt);
+          persistQueue();
+        }
       });
 
       bodyEl.querySelector('#bulk-prev')?.addEventListener('click', () => {
         if (queueIdx > 0) {
           queueIdx -= 1;
+          persistQueue();
           renderModal(bodyEl);
         }
       });
 
       bodyEl.querySelector('#bulk-next')?.addEventListener('click', () => {
-        sentSet.add(current.phone);
+        const txt = bodyEl.querySelector('#bulk-step-text')?.value || msgText;
+        if (!sentSet.has(current.phone)) {
+          sentSet.add(current.phone);
+          logSentMessage(current, txt);
+        }
         if (queueIdx + 1 < queue.length) {
           queueIdx += 1;
+          persistQueue();
           renderModal(bodyEl);
         } else {
-          showToast(`ارسال نوبتی برای ${faNumber(sentSet.size)} مخاطب تکمیل شد.`, 'ok');
+          const doneCount = sentSet.size;
           queue = [];
+          savedResume = null;
+          persistQueue();
+          showToast(`ارسال نوبتی برای ${faNumber(doneCount)} مخاطب تکمیل شد 🎉`, 'ok');
           renderModal(bodyEl);
         }
       });
 
-      bodyEl.querySelector('#bulk-back-config')?.addEventListener('click', () => {
+      bodyEl.querySelector('#bulk-cancel-queue')?.addEventListener('click', () => {
         queue = [];
+        savedResume = null;
+        persistQueue();
         renderModal(bodyEl);
       });
       return;
     }
 
+    const previewTarget = pool.find((r) => selectedPhones.has(r.phone)) || pool[0] || {
+      name: 'مشتری نمونه',
+      code: '1001',
+      product: 'کفش چرم طبیعی',
+      barcode: '987654321012345678901234',
+      city: 'تهران',
+    };
+    const previewText = renderTemplate(templateBody, previewTarget);
+
     bodyEl.innerHTML = `
       <div class="stack">
+        ${
+          savedResume
+            ? `<div class="card warn-bar toolbar justify-between">
+                <div class="small">
+                  <strong>⏸️ یک صف ارسال ناتمام ذخیره شده است:</strong>
+                  نفر ${faNumber((savedResume.queueIdx || 0) + 1)} از ${faNumber(savedResume.queue.length)} (${faNumber((savedResume.sentPhones || []).length)} ارسال‌شده)
+                </div>
+                <div class="toolbar">
+                  <button type="button" class="btn btn-primary btn-sm" id="bulk-resume-btn">▶️ ادامه صف قبلی</button>
+                  <button type="button" class="btn btn-sm btn-danger" id="bulk-discard-resume">حذف صف قبلی</button>
+                </div>
+              </div>`
+            : ''
+        }
+
         <div class="form-grid">
           <label class="field">
-            <span>دسته مخاطبان</span>
+            <span>دسته مخاطبان (حذف خودکار شماره‌های تکراری)</span>
             <select id="bulk-seg">
               <option value="all" ${segment === 'all' ? 'selected' : ''}>همه مشتریان و خریداران فعال</option>
+              <option value="dormant" ${segment === 'dormant' ? 'selected' : ''}>🕰️ خریدار قدیمی که مدتی نیامده (≥۲ خرید)</option>
               <option value="unshipped" ${segment === 'unshipped' ? 'selected' : ''}>سفارش‌های ارسال‌نشده</option>
               <option value="vip" ${segment === 'vip' ? 'selected' : ''}>اعضای طلایی / پرو / VIP باشگاه</option>
               <option value="birthdays" ${segment === 'birthdays' ? 'selected' : ''}>متولدین ۱۴ روز آینده</option>
@@ -11896,11 +12703,16 @@ async function openBulkMessagingModal(initialSegment = 'all') {
         </div>
 
         <div class="card">
+          <div class="small fw-bold mb-1">👁️ پیش‌نمایش زنده برای «${esc(previewTarget.name)}» (کد: ${esc(String(previewTarget.code || '—'))}):</div>
+          <div class="small muted" id="bulk-live-preview">${esc(previewText).replace(/\n/g, '<br />')}</div>
+        </div>
+
+        <div class="card">
           <div class="toolbar justify-between mb-2">
-            <strong>🖼️ بانک عکس‌های آماده (${faNumber(promoPhotos.length)})</strong>
+            <strong>🖼️ عکس‌های ضمیمه (${faNumber(selectedPhotoIds.size)} انتخاب‌شده از ${faNumber(promoPhotos.length)} · هر عکس ≤ ۲MB)</strong>
             <label class="btn btn-sm">
-              ＋ افزودن عکس آماده
-              <input type="file" id="bulk-photo-upload" accept="image/*" hidden />
+              ＋ افزودن یک یا چند عکس
+              <input type="file" id="bulk-photo-upload" accept="image/*" multiple hidden />
             </label>
           </div>
           ${
@@ -11909,23 +12721,23 @@ async function openBulkMessagingModal(initialSegment = 'all') {
                   ${promoPhotos
                     .map(
                       (p) => `
-                    <div class="photo-thumb ${selectedPhotoId === p.id ? 'selected' : ''}">
+                    <div class="photo-thumb ${selectedPhotoIds.has(p.id) ? 'selected' : ''}">
                       <img src="${esc(p.dataUrl)}" alt="${esc(p.title)}" data-pick-promo="${esc(p.id)}" />
                       <div class="photo-thumb-bar">
-                        <span class="small">${esc(p.title)}</span>
+                        <span class="small">${selectedPhotoIds.has(p.id) ? '✓ ' : ''}${esc(p.title)}</span>
                         <button type="button" class="btn btn-sm btn-danger" data-del-promo="${esc(p.id)}" aria-label="حذف عکس">✕</button>
                       </div>
                     </div>`
                     )
                     .join('')}
                 </div>`
-              : '<p class="muted small">هنوز عکسی ذخیره نشده است. می‌توانید بنر تخفیف یا عکس محصول اضافه کنید تا هنگام ارسال کپی شود.</p>'
+              : '<p class="muted small">می‌توانید یک یا چند عکس محصول یا بنر تخفیف (حداکثر ۲ مگابایت برای هر عکس) اضافه کنید تا هنگام ارسال کپی شوند.</p>'
           }
         </div>
 
         <div class="card">
           <div class="toolbar justify-between mb-2">
-            <strong>مخاطبان انتخاب‌شده: ${faNumber(selectedPhones.size)} از ${faNumber(pool.length)}</strong>
+            <strong>مخاطبان یکتا انتخاب‌شده: ${faNumber(selectedPhones.size)} از ${faNumber(pool.length)}</strong>
             <div class="toolbar">
               <button type="button" class="btn btn-sm" id="bulk-sel-all">انتخاب همه</button>
               <button type="button" class="btn btn-sm" id="bulk-sel-none">لغو همه</button>
@@ -11943,7 +12755,9 @@ async function openBulkMessagingModal(initialSegment = 'all') {
                       <strong>${esc(r.name)}</strong>
                       <span class="muted small mono">${esc(r.phone)}</span>
                     </span>
-                    <span class="muted small">${esc(r.city || '—')}</span>
+                    <span class="muted small">
+                      ${r.daysSinceLastOrder !== null && segment === 'dormant' ? `${faNumber(r.orderCount)} خرید · ${faNumber(r.daysSinceLastOrder)} روز` : esc(r.city || '—')}
+                    </span>
                   </label>`
                     )
                     .join('')
@@ -11960,6 +12774,24 @@ async function openBulkMessagingModal(initialSegment = 'all') {
       </div>
     `;
 
+    bodyEl.querySelector('#bulk-resume-btn')?.addEventListener('click', () => {
+      if (!savedResume) return;
+      segment = savedResume.segment || 'all';
+      channel = savedResume.channel || 'whatsapp';
+      templateBody = savedResume.templateBody || templateBody;
+      selectedPhotoIds = new Set(savedResume.selectedPhotoIds || []);
+      queue = savedResume.queue || [];
+      queueIdx = Math.min(savedResume.queueIdx || 0, Math.max(0, queue.length - 1));
+      sentSet = new Set(savedResume.sentPhones || []);
+      renderModal(bodyEl);
+    });
+
+    bodyEl.querySelector('#bulk-discard-resume')?.addEventListener('click', () => {
+      savedResume = null;
+      saveBulkQueueState(null);
+      renderModal(bodyEl);
+    });
+
     bodyEl.querySelector('#bulk-seg')?.addEventListener('change', (e) => {
       segment = e.target.value;
       pool = syncPool();
@@ -11970,37 +12802,56 @@ async function openBulkMessagingModal(initialSegment = 'all') {
       channel = e.target.value;
     });
 
+    const updateLivePreview = () => {
+      const el = bodyEl.querySelector('#bulk-live-preview');
+      if (el) el.innerHTML = esc(renderTemplate(templateBody, previewTarget)).replace(/\n/g, '<br />');
+    };
+
     bodyEl.querySelector('#bulk-tpl')?.addEventListener('change', (e) => {
       const tpl = state.templates.find((t) => t.id === e.target.value);
       if (tpl) {
         templateBody = tpl.body;
         const ta = bodyEl.querySelector('#bulk-body');
         if (ta) ta.value = tpl.body;
+        updateLivePreview();
       }
     });
 
     bodyEl.querySelector('#bulk-body')?.addEventListener('input', (e) => {
       templateBody = e.target.value;
+      updateLivePreview();
     });
 
     bodyEl.querySelector('#bulk-photo-upload')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const rec = await savePromoPhoto(file);
-        promoPhotos = await listPromoPhotos();
-        selectedPhotoId = rec.id;
-        showToast('عکس آماده با موفقیت فشرده و ذخیره شد.', 'ok');
-        renderModal(bodyEl);
-      } catch (err) {
-        showToast(err.message || 'خطا در ذخیره عکس', 'bad');
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let added = 0;
+      for (const file of files) {
+        if (file.size > MAX_UPLOAD_BYTES) {
+          showToast(`فایل «${file.name}» بزرگ‌تر از ۲ مگابایت است و رد شد.`, 'warn');
+          continue;
+        }
+        try {
+          const rec = await savePromoPhoto(file);
+          selectedPhotoIds.add(rec.id);
+          added += 1;
+        } catch (err) {
+          showToast(err.message || 'خطا در ذخیره عکس', 'bad');
+        }
       }
+      if (added > 0) {
+        promoPhotos = await listPromoPhotos();
+        showToast(`${faNumber(added)} عکس آماده با موفقیت فشرده و پیوست شد.`, 'ok');
+        renderModal(bodyEl);
+      }
+      e.target.value = '';
     });
 
     bodyEl.querySelectorAll('[data-pick-promo]').forEach((img) => {
       img.addEventListener('click', () => {
         const id = img.dataset.pickPromo;
-        selectedPhotoId = selectedPhotoId === id ? '' : id;
+        if (selectedPhotoIds.has(id)) selectedPhotoIds.delete(id);
+        else selectedPhotoIds.add(id);
         renderModal(bodyEl);
       });
     });
@@ -12008,7 +12859,7 @@ async function openBulkMessagingModal(initialSegment = 'all') {
     bodyEl.querySelectorAll('[data-del-promo]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         await deletePromoPhoto(btn.dataset.delPromo);
-        if (selectedPhotoId === btn.dataset.delPromo) selectedPhotoId = '';
+        selectedPhotoIds.delete(btn.dataset.delPromo);
         promoPhotos = await listPromoPhotos();
         renderModal(bodyEl);
       });
@@ -12037,21 +12888,32 @@ async function openBulkMessagingModal(initialSegment = 'all') {
     });
 
     bodyEl.querySelector('#bulk-start-btn')?.addEventListener('click', () => {
-      queue = pool.filter((r) => selectedPhones.has(r.phone));
+      // حذف مجدد تکراری‌ها بر اساس canonical phone
+      const seen = new Set();
+      queue = [];
+      for (const r of pool) {
+        if (!selectedPhones.has(r.phone)) continue;
+        const c = toCanonicalPhone(r.phone);
+        if (!c || seen.has(c)) continue;
+        seen.add(c);
+        queue.push(r);
+      }
       if (!queue.length) return;
       queueIdx = 0;
       sentSet = new Set();
+      persistQueue();
       renderModal(bodyEl);
     });
   };
 
   openDialog({
-    title: '💬 ارسال نوبتی پیام انبوه و بانک عکس آماده',
+    title: '💬 ارسال نوبتی پیام انبوه و پیوست چندعکس',
     html: '',
     onMount: (bodyEl) => renderModal(bodyEl),
   });
 }
 
+__exports.buildRecipientPool = buildRecipientPool;
 __exports.openBulkMessagingModal = openBulkMessagingModal;
 });
 
@@ -12094,6 +12956,7 @@ const QUEUE_META = [
   { key: 'reminder', label: '🔔 پیگیری امروز', tone: 'warn' },
   { key: 'unshipped', label: '📦 ارسال‌نشده بدون پیگیری', tone: 'info' },
   { key: 'churn', label: '⚠️ در خطر ریزش', tone: 'bad' },
+  { key: 'dormant', label: '🕰️ خریدار قدیمی (مدتی نیامده)', tone: 'warn' },
   { key: 'post_purchase', label: '✨ پس از خرید', tone: 'ok' },
   { key: 'lead', label: '🎯 سرنخ', tone: 'gold' },
   { key: 'retry', label: '🔁 تماس مجدد', tone: 'warn' },
@@ -13694,14 +14557,19 @@ __define("./src/modules/customerProfileModal.js", function(__require, __exports)
 
 const { esc, safeUrl, cleanText, uid } = __require("./src/core/security.js");
 const { faNumber, formatToman, parseAmount, toJalaliISO, displayJalali } = __require("./src/core/jalali.js");
-const { crmRepo, buildAllCustomerProfiles, collectTasteAnalytics, splitTasteValues, parseBirthdayInput, addDaysToJalali, daysBetweenJalali, toCanonicalPhone, OM_PAYMENT_LABELS, TASTE_FIELDS } = __require("./src/core/crmEngine.js");
+const { crmRepo, buildAllCustomerProfiles, buildCustomerTimeline, collectTasteAnalytics, splitTasteValues, parseBirthdayInput, addDaysToJalali, daysBetweenJalali, toCanonicalPhone, OM_PAYMENT_LABELS, TASTE_FIELDS } = __require("./src/core/crmEngine.js");
 const { ORDER_STATUSES } = __require("./src/core/store.js");
+const { accRepo, Reports, Calc, EXPENSE_CATEGORIES, getAccountingContextHelpers } = __require("./src/core/accountingEngine.js");
 const { buildMessengerUrl } = __require("./src/services/messaging.js");
 const { attachTomanFormatter, attachJalaliPickers } = __require("./src/ui/jalaliPicker.js");
 const { showToast } = __require("./src/ui/feedback.js");
 
+const EXP_CAT_MAP = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, c]));
+
 let activeProfileDialog = null;
 let activeProfilePhone = '';
+let timelineFilter = 'all'; // 'all' | 'call' | 'message' | 'order' | 'note' | 'edit'
+let timelineLimit = 50;
 
 function classifyReminderGroup(remDate, today) {
   const diff = daysBetweenJalali(remDate, today);
@@ -13744,6 +14612,8 @@ function openCustomerProfileModal(ctx, phoneOrRaw) {
   }
 
   activeProfilePhone = canon;
+  timelineFilter = 'all';
+  timelineLimit = 50;
   renderProfileIntoDialog(activeProfileDialog, canon, ctx);
   if (!activeProfileDialog.open) {
     activeProfileDialog.showModal();
@@ -13763,6 +14633,37 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
   const openMap = crmRepo.getDetailsOpenState();
   const today = toJalaliISO();
   const unshippedCnt = p.orders.filter((o) => o.unshipped).length;
+  const masked = ctx.store.isMoneyMasked();
+  const fmtT = (v) => (masked ? '•••' : formatToman(v));
+
+  const accData = accRepo.getData();
+  const { omMap } = getAccountingContextHelpers();
+  const linkedAccExpenses = Reports.getCustomerLinkedExpenses(accData, canonPhone);
+  const linkedAccTotal = linkedAccExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const autoBp = Calc.computeAutoApproxBuyBp(
+    (state.orders || []).filter((o) => !o.archived),
+    accData.orderFin,
+    omMap
+  );
+  let custOrdersProfit = 0;
+  for (const o of p.orders) {
+    const r = Calc.calculateOrderFinancial(o, accData.settings, accData.orderFin?.[o.id] || {}, o.om || {}, autoBp);
+    if (!r.cancelled && !r.depositOnly) custOrdersProfit += r.profit;
+  }
+  const combinedCustomerCosts = p.manualCostsTotal + linkedAccTotal;
+  const netProfitFromCustomer = custOrdersProfit - combinedCustomerCosts;
+
+  const fullTimeline = buildCustomerTimeline(p, state);
+  const timelineFiltered = timelineFilter === 'all' ? fullTimeline : fullTimeline.filter((t) => t.type === timelineFilter);
+  const timelineVisible = timelineFiltered.slice(0, timelineLimit);
+  const TL_CHIPS = [
+    { key: 'all', label: `همه (${faNumber(fullTimeline.length)})` },
+    { key: 'call', label: `تماس (${faNumber(fullTimeline.filter((x) => x.type === 'call').length)})` },
+    { key: 'message', label: `پیام (${faNumber(fullTimeline.filter((x) => x.type === 'message').length)})` },
+    { key: 'order', label: `سفارش (${faNumber(fullTimeline.filter((x) => x.type === 'order').length)})` },
+    { key: 'note', label: `یادداشت (${faNumber(fullTimeline.filter((x) => x.type === 'note').length)})` },
+    { key: 'edit', label: `ویرایش (${faNumber(fullTimeline.filter((x) => x.type === 'edit').length)})` },
+  ];
 
   // گروه‌بندی یادآوری‌ها
   const remGroups = { overdue: [], today: [], week: [], later: [] };
@@ -13818,30 +14719,31 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
     </div>
 
     <div class="dialog-body">
-      <!-- 2. پنج کارت KPI مالی -->
+      <!-- 2. کارت‌های KPI مالی + سود خالص از این مشتری -->
       <section class="kpi-grid">
         <div class="kpi-card info">
           <span class="kpi-label">خرید ناخالص</span>
-          <strong class="kpi-value">${formatToman(p.grossSales)}</strong>
+          <strong class="kpi-value">${fmtT(p.grossSales)}</strong>
           <span class="kpi-sub">${faNumber(p.orderCount)} سفارش غیرکنسل${p.cancelCount ? ` · ${faNumber(p.cancelCount)} کنسلی` : ''}</span>
         </div>
         <div class="kpi-card warn">
           <span class="kpi-label">مرجوعی / تعویض</span>
-          <strong class="kpi-value">${formatToman(p.totalReturns)}</strong>
+          <strong class="kpi-value">${fmtT(p.totalReturns)}</strong>
           <span class="kpi-sub">${faNumber(p.returnCount)} مرجوعی · ${faNumber(p.exchangeCount)} تعویض</span>
         </div>
         <div class="kpi-card ok">
           <span class="kpi-label">فروش خالص</span>
-          <strong class="kpi-value">${formatToman(p.netSales)}</strong>
+          <strong class="kpi-value">${fmtT(p.netSales)}</strong>
         </div>
         <div class="kpi-card bad">
           <span class="kpi-label">هزینه‌های ما</span>
-          <strong class="kpi-value">${formatToman(p.totalCosts)}</strong>
-          <span class="kpi-sub">سفارش: ${formatToman(p.orderCostsTotal)} · دستی: ${formatToman(p.manualCostsTotal)}</span>
+          <strong class="kpi-value">${fmtT(p.totalCosts + linkedAccTotal)}</strong>
+          <span class="kpi-sub">سفارش: ${fmtT(p.orderCostsTotal)} · دستی/حسابداری: ${fmtT(combinedCustomerCosts)}</span>
         </div>
-        <div class="kpi-card ${p.netValue >= 0 ? 'ok' : 'bad'}">
-          <span class="kpi-label">ارزش خالص مشتری</span>
-          <strong class="kpi-value">${formatToman(p.netValue)}</strong>
+        <div class="kpi-card ${netProfitFromCustomer >= 0 ? 'ok' : 'bad'}">
+          <span class="kpi-label">سود خالص از این مشتری</span>
+          <strong class="kpi-value">${fmtT(netProfitFromCustomer)}</strong>
+          <span class="kpi-sub">سود سفارش‌ها (${fmtT(custOrdersProfit)}) − هزینه‌های مشتری</span>
         </div>
       </section>
 
@@ -13908,8 +14810,8 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
                       </div>
                     </div>
                     <div class="toolbar justify-between small">
-                      <span>مبلغ: <strong>${formatToman(o.amountToman)}</strong> · هزینه سفارش: ${formatToman(o.om.orderCost)}</span>
-                      ${o.returned ? `<span class="pill pill-warn">برگشتی: ${formatToman(o.returned)}</span>` : ''}
+                      <span>مبلغ: <strong>${fmtT(o.amountToman)}</strong> · هزینه سفارش: ${fmtT(o.om.orderCost)}</span>
+                      ${o.returned ? `<span class="pill pill-warn">برگشتی: ${fmtT(o.returned)}</span>` : ''}
                     </div>
                     ${o.exchangeSummary ? `<div class="small pill pill-gold">${esc(o.exchangeSummary)}</div>` : ''}
                     <div class="order-actions">
@@ -14063,8 +14965,8 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
       <!-- 11. هزینه‌های ما برای این مشتری -->
       <details class="prof-section" data-sec="expenses" ${openMap.expenses ? 'open' : ''}>
         <summary class="prof-summary">
-          <span>💸 هزینه‌های ما برای این مشتری (${faNumber(p.manualExpenses.length)})</span>
-          <span class="pill pill-muted">${formatToman(p.manualCostsTotal)}</span>
+          <span>💸 هزینه‌های ما برای این مشتری (${faNumber(p.manualExpenses.length + linkedAccExpenses.length)})</span>
+          <span class="pill pill-muted">${fmtT(combinedCustomerCosts)}</span>
         </summary>
         <div class="prof-section-body stack">
           <form id="prof-exp-form" class="toolbar">
@@ -14074,6 +14976,26 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
             <button type="submit" class="btn btn-primary btn-sm">＋ افزودن</button>
           </form>
           ${
+            linkedAccExpenses.length
+              ? `<div class="stack">
+                  <strong class="small muted">ثبت‌شده از بخش حسابداری (${faNumber(linkedAccExpenses.length)})</strong>
+                  ${linkedAccExpenses
+                    .map((ex) => {
+                      const cat = EXP_CAT_MAP[ex.type] || { label: ex.type || 'سایر', icon: '🧾' };
+                      return `<div class="toolbar justify-between item-check-row">
+                        <span>
+                          <span class="pill pill-info">${esc(cat.icon)} ${esc(cat.label)}</span>
+                          <strong>${esc(ex.note || ex.title || 'هزینه')}</strong>
+                          <span class="small muted">(${displayJalali(ex.date)})</span>
+                        </span>
+                        <strong>${fmtT(ex.amount)}</strong>
+                      </div>`;
+                    })
+                    .join('')}
+                </div>`
+              : ''
+          }
+          ${
             p.manualExpenses.length
               ? p.manualExpenses
                   .map(
@@ -14081,13 +15003,15 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
                 <div class="toolbar justify-between item-check-row">
                   <span><strong>${esc(ex.title)}</strong> <span class="small muted">(${displayJalali(ex.date)})</span></span>
                   <span class="toolbar">
-                    <strong>${formatToman(ex.amount)}</strong>
+                    <strong>${fmtT(ex.amount)}</strong>
                     <button type="button" class="btn btn-sm btn-danger" data-del-cxexp="${esc(ex.id)}">حذف</button>
                   </span>
                 </div>`
                   )
                   .join('')
-              : '<p class="muted small">هزینه دستی ثبت نشده است.</p>'
+              : linkedAccExpenses.length === 0
+                ? '<p class="muted small">هزینه‌ای برای این مشتری ثبت نشده است.</p>'
+                : ''
           }
         </div>
       </details>
@@ -14119,6 +15043,52 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
         </div>
       </details>
 
+      <!-- 12b. خط زمانی واحد فعالیت مشتری (Timeline) -->
+      <details class="prof-section" data-sec="timeline" ${openMap.timeline !== false ? 'open' : ''}>
+        <summary class="prof-summary">
+          <span>🕒 خط زمانی فعالیت مشتری (${faNumber(fullTimeline.length)} رویداد)</span>
+          <span class="small muted">جدیدترین اول · تماس، پیام، سفارش، یادداشت و ویرایش</span>
+        </summary>
+        <div class="prof-section-body stack">
+          <div class="chip-bar">
+            ${TL_CHIPS.map(
+              (c) => `<button type="button" class="chip ${timelineFilter === c.key ? 'active' : ''}" data-tl-flt="${esc(c.key)}">${esc(c.label)}</button>`
+            ).join('')}
+          </div>
+          ${
+            timelineVisible.length
+              ? `<div class="stack">
+                  ${timelineVisible
+                    .map(
+                      (ev) => `<div class="order-card">
+                        <div class="order-card-top">
+                          <div class="toolbar">
+                            <span class="pill pill-${esc(ev.tone)}">${esc(ev.icon)} ${esc(ev.typeLabel)}</span>
+                            <strong>${esc(ev.title)}</strong>
+                          </div>
+                          <span class="small muted">
+                            ${ev.date ? displayJalali(ev.date) : '—'}${ev.time ? ` · ${esc(faNumber(ev.time))}` : ''} · توسط: <strong>${esc(ev.actor || 'سیستم')}</strong>
+                          </span>
+                        </div>
+                        ${ev.detail ? `<div class="small muted">${esc(ev.detail)}</div>` : ''}
+                      </div>`
+                    )
+                    .join('')}
+                </div>
+                ${
+                  timelineFiltered.length > timelineVisible.length
+                    ? `<div class="toolbar justify-center mt-2">
+                         <button type="button" class="btn btn-sm btn-primary" id="prof-tl-more">
+                           نمایش بیشتر (${faNumber(timelineFiltered.length - timelineVisible.length)} رویداد دیگر)
+                         </button>
+                       </div>`
+                    : ''
+                }`
+              : '<p class="muted small">رویدادی در این دسته برای مشتری ثبت نشده است.</p>'
+          }
+        </div>
+      </details>
+
       <!-- 13. دکمه‌های پایین پروفایل -->
       <div class="toolbar justify-between mt-2">
         <div class="toolbar">
@@ -14145,6 +15115,18 @@ function renderProfileIntoDialog(dialog, canonPhone, ctx) {
 
   dialog.querySelector('#prof-close-x')?.addEventListener('click', () => dialog.close());
   dialog.querySelector('#prof-close-btn')?.addEventListener('click', () => dialog.close());
+
+  dialog.querySelectorAll('[data-tl-flt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      timelineFilter = btn.dataset.tlFlt || 'all';
+      timelineLimit = 50;
+      renderProfileIntoDialog(dialog, canonPhone, ctx);
+    });
+  });
+  dialog.querySelector('#prof-tl-more')?.addEventListener('click', () => {
+    timelineLimit += 50;
+    renderProfileIntoDialog(dialog, canonPhone, ctx);
+  });
 
   // ارسال پیام امتیاز و جایگاه باشگاه
   dialog.querySelector('#prof-club-msg')?.addEventListener('click', () => {
@@ -14471,6 +15453,7 @@ let searchTimer = null;
 const SEGMENT_CHIPS = [
   { key: 'all', label: 'همه' },
   { key: 'buyer', label: 'خریدار' },
+  { key: 'dormant', label: '🕰️ خریدار قدیمی (مدتی نیامده)' },
   { key: 'Gold', label: 'Gold' },
   { key: 'Pro', label: 'Pro' },
   { key: 'VIP', label: 'VIP' },
@@ -14528,6 +15511,7 @@ function matchesSearch(p, rawQuery) {
 function matchesSegment(p, seg) {
   if (seg === 'all') return !p.isPhoneOnlyLead;
   if (seg === 'buyer') return p.isBuyer;
+  if (seg === 'dormant') return Boolean(p.isDormantBuyer);
   if (seg === 'Gold' || seg === 'Pro' || seg === 'VIP') return p.isBuyer && p.tier === seg;
   return p.tags.some((t) => t.key === seg);
 }
@@ -14590,7 +15574,7 @@ function renderCustomersView(root, ctx) {
 
   let bodyHtml = '';
   let callStatsReport = null;
-  if (ui.subTab === 'list') bodyHtml = renderListTab(allProfiles, canEdit, canExportCsv);
+  if (ui.subTab === 'list') bodyHtml = renderListTab(allProfiles, canEdit, canExportCsv, state);
   else if (ui.subTab === 'birthdays') bodyHtml = renderBirthdaysTab(allProfiles);
   else if (ui.subTab === 'club') bodyHtml = renderClubTab(allProfiles);
   else if (ui.subTab === 'sales') bodyHtml = renderSalesTab(allProfiles);
@@ -14635,7 +15619,8 @@ function renderCustomersView(root, ctx) {
   bindSubTabEvents(root, ctx, allProfiles, callStatsReport);
 }
 
-function renderListTab(allProfiles, canEdit, canExportCsv) {
+function renderListTab(allProfiles, canEdit, canExportCsv, state) {
+  const inactiveDays = Math.max(7, Math.min(730, Number(state?.settings?.inactiveDays) || 60));
   const filtered = allProfiles
     .filter((p) => matchesSegment(p, ui.segment))
     .filter((p) => matchesSearch(p, ui.query))
@@ -14665,6 +15650,8 @@ function renderListTab(allProfiles, canEdit, canExportCsv) {
           </p>
         </div>
         <div class="toolbar">
+          ${ui.segment === 'dormant' ? `<label class="small toolbar">آستانه عدم خرید (روز): <input type="number" class="input ltr w-short" id="cus-inactive-days" min="7" max="730" value="${inactiveDays}" /></label>` : ''}
+          ${ui.segment === 'dormant' && filtered.length ? '<button type="button" class="btn btn-gold btn-sm" id="cus-bulk-dormant">💬 پیام به این دسته</button>' : ''}
           ${ui.segment === 'churn' && filtered.length ? '<button type="button" class="btn btn-gold btn-sm" id="cus-remind-churn">⏰ یادآوری فردا برای همه</button>' : ''}
           ${canEdit ? '<button type="button" class="btn btn-primary btn-sm" id="cus-add-contact">＋ مخاطب جدید</button>' : ''}
           ${canExportCsv ? '<button type="button" class="btn btn-sm" id="cus-export-csv">⬇️ خروجی CSV</button>' : ''}
@@ -14726,7 +15713,13 @@ function renderListTab(allProfiles, canEdit, canExportCsv) {
                       .join('')}
                     <span class="small muted">${faNumber(p.orderCount)} سفارش · ${formatToman(p.netSales)}</span>
                   </div>
-                  ${p.lastOrderDate ? `<div class="small muted">آخرین خرید: ${displayJalali(p.lastOrderDate)}</div>` : ''}
+                  ${
+                    p.isDormantBuyer
+                      ? `<div class="small warn-text">🕰️ ${faNumber(p.orderCount)} بار خرید کرده، ${faNumber(p.daysSinceLastOrder)} روز است نیامده</div>`
+                      : p.lastOrderDate
+                        ? `<div class="small muted">آخرین خرید: ${displayJalali(p.lastOrderDate)}</div>`
+                        : ''
+                  }
                 </article>`
                 )
                 .join('')}
@@ -15055,6 +16048,18 @@ function bindSubTabEvents(root, ctx, allProfiles, callStatsReport) {
     showToast(`برای ${faNumber(added)} مشتری در خطر ریزش، یادآوری فردا ثبت شد.`, 'ok');
   });
 
+  root.querySelector('#cus-inactive-days')?.addEventListener('change', (e) => {
+    const val = Math.max(7, Math.min(730, Math.round(Number(e.target.value) || 60)));
+    ctx.store.update((s) => {
+      s.settings = { ...(s.settings || {}), inactiveDays: val };
+    }, `تغییر آستانه خریدار قدیمی به ${val} روز`);
+    showToast(`آستانه «خریدار قدیمی که مدتی نیامده» روی ${faNumber(val)} روز تنظیم شد.`, 'ok');
+  });
+
+  root.querySelector('#cus-bulk-dormant')?.addEventListener('click', () => {
+    ctx.actions.openBulkMessaging?.('dormant');
+  });
+
   root.querySelector('#cus-add-contact')?.addEventListener('click', () => openNewContactModal(ctx));
 
   root.querySelector('#cus-export-csv')?.addEventListener('click', () => {
@@ -15188,13 +16193,14 @@ __define("./src/modules/orders.js", function(__require, __exports) {
  */
 
 const { esc, safeUrl, cleanText, uid, can } = __require("./src/core/security.js");
-const { faNumber, formatToman, parseAmount, normalizePhone, normalizePersian, displayJalali, toJalaliISO, toIntlPhone } = __require("./src/core/jalali.js");
+const { faNumber, formatToman, parseAmount, normalizePhone, normalizePersian, displayJalali, toJalaliISO, toIntlPhone, toLatinDigits } = __require("./src/core/jalali.js");
 const { PAYMENT_METHODS } = __require("./src/core/store.js");
 const { WORK_STATUSES, SHIP_STATUSES, FOLLOWUP_STATUSES, REVIEW_TAGS, ordersMetaRepo, validateOrderInput, autoTagOrder, parseSuppliersList, detectCityFromAddress, computeOrderDelayDays } = __require("./src/core/ordersEngine.js");
 const { accRepo } = __require("./src/core/accountingEngine.js");
 const { exportOrdersToCsv, copyOrdersForExcel, shareOrdersSummary, printOrdersReport } = __require("./src/services/importExport.js");
 const { readSpreadsheetFile, mapRowsToDraftOrders, downloadSampleOrdersTemplate } = __require("./src/services/xlsxService.js");
 const { listPromoPhotos, copyDataUrlImageToClipboard } = __require("./src/services/photoStore.js");
+const { openCameraBarcodeScannerModal } = __require("./src/services/barcodeScanner.js");
 const { MESSENGERS, renderTemplate, buildMessengerUrl, copyToClipboard } = __require("./src/services/messaging.js");
 const { attachJalaliPickers, attachTomanFormatter, playNotificationChime } = __require("./src/ui/jalaliPicker.js");
 const { openDialog, showToast } = __require("./src/ui/feedback.js");
@@ -15978,6 +16984,13 @@ function openOrderFormModal(ctx, editId = null, { linkOrder = null } = {}) {
             <input class="input ltr" id="of-shipcost" data-toman-input inputmode="numeric" value="${esc(accFin?.ship ?? o.accounting?.shipCost ?? 85000)}" />
           </div>
           <div class="field">
+            <label for="of-barcode">کد رهگیری ۲۴ رقمی (اختیاری)</label>
+            <div class="toolbar">
+              <input class="input ltr mono flex-1" id="of-barcode" maxlength="30" placeholder="در صورت ارسال‌شده بودن وارد یا اسکن کنید" value="${esc(o.parcel?.barcode || o.barcode || '')}" />
+              <button type="button" class="btn btn-sm" id="of-scan-barcode" title="اسکن بارکد با دوربین یا بارکدخوان USB">📷</button>
+            </div>
+          </div>
+          <div class="field">
             <label>تعویض / بیعانه</label>
             <div class="stack">
               <label class="small"><input type="checkbox" id="of-exchange" ${o.rt === 'x' ? 'checked' : ''} /> 🔄 نیاز به تعویض دارد</label>
@@ -16001,6 +17014,15 @@ function openOrderFormModal(ctx, editId = null, { linkOrder = null } = {}) {
       attachJalaliPickers(body);
       attachTomanFormatter(body);
       body.querySelector('#of-cancel')?.addEventListener('click', close);
+      body.querySelector('#of-scan-barcode')?.addEventListener('click', () => {
+        openCameraBarcodeScannerModal({
+          title: '📷 اسکن بارکد برای فرم سفارش',
+          onDetected(code) {
+            const bcInp = body.querySelector('#of-barcode');
+            if (bcInp) bcInp.value = code;
+          },
+        });
+      });
 
       body.querySelector('#order-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -16026,6 +17048,7 @@ function openOrderFormModal(ctx, editId = null, { linkOrder = null } = {}) {
         const isExchange = body.querySelector('#of-exchange').checked;
         const isDepositOnly = body.querySelector('#of-dpo').checked;
         const notes = cleanText(body.querySelector('#of-notes').value, 400);
+        const barcodeInput = toLatinDigits(body.querySelector('#of-barcode')?.value || '').replace(/\s+/g, '');
         const actor = state.settings.operatorName || 'کاربر';
 
         const payload = {
@@ -16045,6 +17068,7 @@ function openOrderFormModal(ctx, editId = null, { linkOrder = null } = {}) {
           seller: body.querySelector('#of-seller').value,
           supplier: sups[0] || 'نامشخص',
           sups,
+          barcode: barcodeInput,
           notes,
           accounting: {
             buyCost,
@@ -16056,40 +17080,120 @@ function openOrderFormModal(ctx, editId = null, { linkOrder = null } = {}) {
 
         let savedOrderId = existing?.id || uid('ord');
 
+        const DIFF_FIELDS = [
+          ['customerName', 'نام مشتری'],
+          ['phone', 'موبایل'],
+          ['city', 'شهر'],
+          ['address', 'آدرس'],
+          ['product', 'محصول'],
+          ['color', 'رنگ'],
+          ['size', 'سایز'],
+          ['amount', 'مبلغ'],
+          ['deposit', 'بیعانه'],
+          ['paymentMethod', 'روش پرداخت'],
+          ['seller', 'فروشنده'],
+          ['supplier', 'تأمین‌کننده'],
+          ['date', 'تاریخ'],
+          ['barcode', 'بارکد'],
+          ['notes', 'یادداشت'],
+        ];
+
         ctx.store.update((s) => {
           if (existing) {
             const target = s.orders.find((x) => x.id === existing.id);
             if (target) {
+              const nowTs = Date.now();
+              const todayStr = toJalaliISO();
+              target.history = Array.isArray(target.history) ? target.history : [];
+              for (const [key, label] of DIFF_FIELDS) {
+                const prevVal = key === 'barcode' ? (target.parcel?.barcode || target.barcode || '') : (target[key] ?? '');
+                const nextVal = payload[key] ?? '';
+                if (String(prevVal) !== String(nextVal)) {
+                  target.history.unshift({
+                    at: nowTs,
+                    date: todayStr,
+                    by: actor,
+                    field: label,
+                    from: prevVal === '' ? 'خالی' : String(prevVal),
+                    to: nextVal === '' ? 'خالی' : String(nextVal),
+                  });
+                }
+              }
+              if (target.history.length > 100) target.history.length = 100;
+
               Object.assign(target, payload, {
                 delay: computeOrderDelayDays(payload.date, target.parcel?.date),
-                updatedAt: Date.now(),
+                updatedAt: nowTs,
               });
+              if (barcodeInput && (!target.parcel || target.parcel.barcode !== barcodeInput)) {
+                target.parcel = {
+                  receiver: customerName,
+                  city,
+                  date: target.parcel?.date || valid.normalizedDate,
+                  barcode: barcodeInput,
+                };
+                target.shipStatus = 'shipped';
+                target.status = 'shipped';
+                if (!s.parcels.some((p) => p.barcode === barcodeInput)) {
+                  s.parcels.unshift({
+                    id: uid('prc'),
+                    date: valid.normalizedDate,
+                    name: customerName,
+                    city,
+                    barcode: barcodeInput,
+                    orderId: target.id,
+                    source: 'manual',
+                  });
+                }
+              }
               target.tags = autoTagOrder(target, s.orders);
               ctx.store.ensureCustomerForOrder(target);
               syncLinkOrderBack(s, target);
             }
           } else {
+            const hasBc = Boolean(barcodeInput);
             const created = {
               id: savedOrderId,
               code: ctx.store.nextOrderCode(),
               ...payload,
-              status: 'pending',
-              shipStatus: 'unshipped',
-              parcel: null,
-              delay: null,
-              match_reason: '',
+              status: hasBc ? 'shipped' : 'pending',
+              shipStatus: hasBc ? 'shipped' : 'unshipped',
+              parcel: hasBc ? { receiver: customerName, city, date: valid.normalizedDate, barcode: barcodeInput } : null,
+              delay: hasBc ? 0 : null,
+              match_reason: hasBc ? 'ثبت دستی بارکد' : '',
               src: linkOrder ? 'link' : 'manual',
               link_id: linkOrder?.id || '',
-              barcode: '',
+              barcode: barcodeInput,
               barcodeNotified: false,
               flagged: false,
               archived: false,
+              history: [
+                {
+                  at: Date.now(),
+                  date: toJalaliISO(),
+                  by: actor,
+                  field: 'ایجاد سفارش',
+                  from: '—',
+                  to: `${product} (${formatToman(valid.amount)})`,
+                },
+              ],
               tags: linkOrder ? ['لینک'] : [],
               createdAt: Date.now(),
               updatedAt: Date.now(),
             };
             created.tags = autoTagOrder(created, s.orders);
             s.orders.unshift(created);
+            if (hasBc && !s.parcels.some((p) => p.barcode === barcodeInput)) {
+              s.parcels.unshift({
+                id: uid('prc'),
+                date: valid.normalizedDate,
+                name: customerName,
+                city,
+                barcode: barcodeInput,
+                orderId: created.id,
+                source: 'manual',
+              });
+            }
             ctx.store.ensureCustomerForOrder(created);
 
             // اگر از سفارش لینکی بوده: کد acc_code رزروشده در صورت آزاد بودن حفظ شود و رکورد لینکی آپدیت شود
@@ -16232,12 +17336,32 @@ function openMessageCenterModal(ctx, { order = null, phone = '', name = '', temp
           const ch = btn.dataset.mcCh;
           await copyToClipboard(txtEl.value);
           const url = buildMessengerUrl(ch, targetPhone, txtEl.value);
-          if (order && (templateId === 'tpl_barcode' || autoTplId === 'tpl_barcode')) {
-            ctx.store.update((s) => {
+          const actor = ctx.store.getState().settings.operatorName || 'اپراتور';
+          ctx.store.update((s) => {
+            s.messageLog = Array.isArray(s.messageLog) ? s.messageLog : [];
+            s.messageLog.unshift({
+              id: uid('msg'),
+              phone: targetPhone,
+              name: targetName,
+              channel: ch,
+              kind: order && (templateId === 'tpl_barcode' || autoTplId === 'tpl_barcode') ? 'اطلاع‌رسانی بارکد' : 'مرکز پیام',
+              text: cleanText(txtEl.value, 400),
+              date: toJalaliISO(),
+              at: Date.now(),
+              by: actor,
+            });
+            if (s.messageLog.length > 1000) s.messageLog.length = 1000;
+            if (order && (templateId === 'tpl_barcode' || autoTplId === 'tpl_barcode')) {
               const target = s.orders.find((x) => x.id === order.id);
-              if (target) target.barcodeNotified = true;
-            }, `اطلاع‌رسانی بارکد سفارش #${order.oc || order.code}`);
-          }
+              if (target) {
+                target.barcodeNotified = true;
+                target.barcodeNotifiedAt = Date.now();
+                target.barcodeNotifiedBy = actor;
+              }
+            }
+          }, order && (templateId === 'tpl_barcode' || autoTplId === 'tpl_barcode')
+            ? `اطلاع‌رسانی بارکد سفارش #${order.oc || order.code}`
+            : `ارسال پیام به ${targetName}`);
           window.open(url, '_blank', 'noopener,noreferrer');
           showToast('متن کپی شد و پیام‌رسان باز شد.', 'ok');
         });
@@ -16432,38 +17556,232 @@ function openExcelImportModal(ctx) {
 }
 
 function openBarcodeQueueModal(ctx) {
-  const queue = getEnrichedOrders(ctx.store.getState()).filter(
-    (o) => !o.archived && Boolean(o.parcel?.barcode || o.barcode) && !o.barcodeNotified
-  );
+  const defaultTpl =
+    ctx.store.getState().templates.find((t) => t.id === 'tpl_barcode')?.body ||
+    'سلام {name} عزیز 🌹\nسفارش شما (#{code}) از «امپراطور چرم» با پست پیشتاز ارسال شد.\nکد رهگیری ۲۴ رقمی:\n{barcode}\nپیگیری آنلاین:\nhttps://tracking.post.ir/?id={barcode}';
+
+  const getEligible = () =>
+    getEnrichedOrders(ctx.store.getState()).filter((o) => {
+      if (o.archived || o.barcodeNotified || o.barcodeNotifiedAt) return false;
+      const digits = toLatinDigits(String(o.parcel?.barcode || o.barcode || '')).replace(/\D/g, '');
+      return digits.length === 24;
+    });
+
+  let eligible = getEligible();
+  let selectedIds = new Set(eligible.map((o) => o.id));
+  let channel = 'sms';
+  let templateBody = defaultTpl;
+  let sendQueue = [];
+  let qIdx = 0;
+
+  const markBarcodeNotified = (ord, sentText) => {
+    const actor = ctx.store.getState().settings.operatorName || 'اپراتور';
+    ctx.store.update((s) => {
+      const target = s.orders.find((x) => x.id === ord.id);
+      if (target) {
+        target.barcodeNotified = true;
+        target.barcodeNotifiedAt = Date.now();
+        target.barcodeNotifiedBy = actor;
+        target.updatedAt = Date.now();
+      }
+      s.messageLog = Array.isArray(s.messageLog) ? s.messageLog : [];
+      s.messageLog.unshift({
+        id: uid('msg'),
+        phone: ord.displayPhone || ord.phone || '',
+        name: ord.customerName || 'مشتری',
+        channel,
+        kind: 'اطلاع‌رسانی بارکد',
+        text: cleanText(sentText, 400),
+        date: toJalaliISO(),
+        at: Date.now(),
+        by: actor,
+      });
+      if (s.messageLog.length > 1000) s.messageLog.length = 1000;
+    }, `اطلاع‌رسانی بارکد سفارش #${ord.oc || ord.code}`);
+  };
+
+  const renderQueueBody = (body, close) => {
+    if (sendQueue.length > 0) {
+      const ord = sendQueue[qIdx];
+      const bc = toLatinDigits(String(ord.parcel?.barcode || ord.barcode || '')).replace(/\D/g, '');
+      const msg = renderTemplate(templateBody, {
+        ...ord,
+        code: ord.oc || ord.code || '',
+        barcode: bc,
+      });
+      const url = buildMessengerUrl(channel, ord.displayPhone || ord.phone, msg);
+      const pct = Math.round(((qIdx) / sendQueue.length) * 100);
+
+      body.innerHTML = `
+        <div class="stack">
+          <div class="card">
+            <div class="toolbar justify-between">
+              <strong>ارسال نوبتی بارکد: سفارش ${faNumber(qIdx + 1)} از ${faNumber(sendQueue.length)}</strong>
+              <span class="pill pill-info">${faNumber(sendQueue.length - qIdx)} باقی‌مانده</span>
+            </div>
+            <progress class="bar-progress ok mt-2" max="100" value="${pct}"></progress>
+          </div>
+          <div class="card">
+            <strong>#${faNumber(ord.oc || ord.code)} · ${esc(ord.customerName)}</strong>
+            <div class="small muted ltr mono">${esc(ord.displayPhone || ord.phone || 'بدون شماره')} · بارکد: ${esc(bc)}</div>
+            <label class="field mt-2">
+              <span>متن پیام آماده ارسال</span>
+              <textarea class="textarea" id="bq-step-msg" rows="4">${esc(msg)}</textarea>
+            </label>
+          </div>
+          <div class="toolbar justify-between">
+            <div class="toolbar">
+              <button type="button" class="btn btn-sm" id="bq-copy">📋 کپی متن</button>
+              <a class="btn btn-primary btn-sm" id="bq-open-ch" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
+                🚀 باز کردن در ${esc(MESSENGERS.find((m) => m.id === channel)?.label || channel)}
+              </a>
+            </div>
+            <div class="toolbar">
+              <button type="button" class="btn btn-gold btn-sm" id="bq-mark-next">
+                ${qIdx + 1 < sendQueue.length ? '✓ ارسال شد و بعدی' : '✓ ارسال شد و پایان'}
+              </button>
+              <button type="button" class="btn btn-sm" id="bq-skip">رد کردن</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      body.querySelector('#bq-copy')?.addEventListener('click', async () => {
+        const txt = body.querySelector('#bq-step-msg')?.value || msg;
+        await copyToClipboard(txt);
+        showToast('متن بارکد کپی شد.', 'ok');
+      });
+
+      body.querySelector('#bq-skip')?.addEventListener('click', () => {
+        if (qIdx + 1 < sendQueue.length) {
+          qIdx += 1;
+          renderQueueBody(body, close);
+        } else {
+          sendQueue = [];
+          eligible = getEligible();
+          selectedIds = new Set(eligible.map((x) => x.id));
+          renderQueueBody(body, close);
+        }
+      });
+
+      body.querySelector('#bq-mark-next')?.addEventListener('click', () => {
+        const txt = body.querySelector('#bq-step-msg')?.value || msg;
+        markBarcodeNotified(ord, txt);
+        if (qIdx + 1 < sendQueue.length) {
+          qIdx += 1;
+          renderQueueBody(body, close);
+        } else {
+          showToast(`اطلاع‌رسانی بارکد برای ${faNumber(sendQueue.length)} سفارش ثبت شد 🎉`, 'ok');
+          close();
+        }
+      });
+      return;
+    }
+
+    body.innerHTML = eligible.length
+      ? `<div class="stack">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="bq-ch">پیام‌رسان / پیامک</label>
+              <select class="select" id="bq-ch">
+                ${MESSENGERS.map((m) => `<option value="${esc(m.id)}" ${channel === m.id ? 'selected' : ''}>${m.icon} ${esc(m.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>تعداد انتخاب‌شده</label>
+              <div class="toolbar">
+                <button type="button" class="btn btn-sm" id="bq-sel-all">انتخاب همه (${faNumber(eligible.length)})</button>
+                <button type="button" class="btn btn-sm" id="bq-sel-none">لغو همه</button>
+                <button type="button" class="btn btn-sm btn-gold" id="bq-scan-btn">📷 اسکن بارکد</button>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="bq-tpl">قالب پیام اطلاع‌رسانی ({name}، {code}، {barcode} و لینک رهگیری پست)</label>
+            <textarea class="textarea" id="bq-tpl" rows="4">${esc(templateBody)}</textarea>
+          </div>
+          <div class="scroll-y-md stack">
+            ${eligible
+              .map(
+                (o) => `<label class="order-card toolbar justify-between">
+                  <span>
+                    <input type="checkbox" data-bq-chk="${esc(o.id)}" ${selectedIds.has(o.id) ? 'checked' : ''} />
+                    <strong>#${faNumber(o.oc || o.code)} · ${esc(o.customerName)}</strong>
+                    <div class="small muted mono ltr">${esc(o.displayPhone || o.phone || '—')} · ${esc(o.parcel?.barcode || o.barcode)}</div>
+                  </span>
+                  <button type="button" class="btn btn-sm" data-bq-single="${esc(o.id)}">تکی</button>
+                </label>`
+              )
+              .join('')}
+          </div>
+          <div class="toolbar justify-end">
+            <button type="button" class="btn btn-primary" id="bq-start" ${selectedIds.size === 0 ? 'disabled' : ''}>
+              🚀 شروع صف اطلاع‌رسانی (${faNumber(selectedIds.size)} سفارش)
+            </button>
+          </div>
+        </div>`
+      : '<div class="empty-state"><strong>همه سفارش‌های دارای بارکد ۲۴ رقمی اطلاع‌رسانی شده‌اند ✔</strong></div>';
+
+    body.querySelector('#bq-ch')?.addEventListener('change', (e) => {
+      channel = e.target.value;
+    });
+    body.querySelector('#bq-tpl')?.addEventListener('input', (e) => {
+      templateBody = e.target.value;
+    });
+    body.querySelector('#bq-sel-all')?.addEventListener('click', () => {
+      selectedIds = new Set(eligible.map((o) => o.id));
+      renderQueueBody(body, close);
+    });
+    body.querySelector('#bq-sel-none')?.addEventListener('click', () => {
+      selectedIds.clear();
+      renderQueueBody(body, close);
+    });
+    body.querySelector('#bq-scan-btn')?.addEventListener('click', () => {
+      openCameraBarcodeScannerModal({
+        title: '📷 اسکن بارکد برای یافتن در صف',
+        onDetected(code) {
+          const found = eligible.find((o) => String(o.parcel?.barcode || o.barcode || '').includes(code) || String(o.oc || o.code) === code);
+          if (found) {
+            sendQueue = [found];
+            qIdx = 0;
+            renderQueueBody(body, close);
+            showToast(`سفارش #${faNumber(found.oc || found.code)} پیدا شد.`, 'ok');
+          } else {
+            showToast(`سفارشی با کد ${code} در صف ارسال‌نشده‌ها یافت نشد.`, 'warn');
+          }
+        },
+      });
+    });
+    body.querySelectorAll('[data-bq-chk]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) selectedIds.add(chk.dataset.bqChk);
+        else selectedIds.delete(chk.dataset.bqChk);
+        const stBtn = body.querySelector('#bq-start');
+        if (stBtn) {
+          stBtn.disabled = selectedIds.size === 0;
+          stBtn.textContent = `🚀 شروع صف اطلاع‌رسانی (${faNumber(selectedIds.size)} سفارش)`;
+        }
+      });
+    });
+    body.querySelectorAll('[data-bq-single]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const ord = eligible.find((o) => o.id === btn.dataset.bqSingle);
+        if (ord) openMessageCenterModal(ctx, { order: ord, templateId: 'tpl_barcode' });
+      });
+    });
+    body.querySelector('#bq-start')?.addEventListener('click', () => {
+      sendQueue = eligible.filter((o) => selectedIds.has(o.id));
+      if (!sendQueue.length) return;
+      qIdx = 0;
+      renderQueueBody(body, close);
+    });
+  };
 
   openDialog({
-    title: `صف اطلاع‌رسانی نوبتی بارکد (${faNumber(queue.length)} مورد)`,
-    html: queue.length
-      ? `<div class="bar-list">
-          ${queue
-            .map(
-              (o) => `
-            <div class="order-card">
-              <div class="order-card-top">
-                <div>
-                  <strong>#${faNumber(o.oc || o.code)} · ${esc(o.customerName)}</strong>
-                  <div class="small muted mono ltr">${esc(o.parcel?.barcode || o.barcode)}</div>
-                </div>
-                <button type="button" class="btn btn-sm btn-primary" data-bq-send="${esc(o.id)}">ارسال پیامک/واتساپ</button>
-              </div>
-            </div>`
-            )
-            .join('')}
-        </div>`
-      : '<div class="empty-state"><strong>همه بارکدها اطلاع‌رسانی شده‌اند ✔</strong></div>',
-    onMount(body) {
-      body.querySelectorAll('[data-bq-send]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const ord = getEnrichedOrders(ctx.store.getState()).find((o) => o.id === btn.dataset.bqSend);
-          if (ord) openMessageCenterModal(ctx, { order: ord, templateId: 'tpl_barcode' });
-        });
-      });
-    },
+    title: `📲 صف اطلاع‌رسانی نوبتی بارکد ۲۴ رقمی (${faNumber(eligible.length)} مورد)`,
+    html: '',
+    onMount: (body, close) => renderQueueBody(body, close),
   });
 }
 
@@ -16493,13 +17811,16 @@ __define("./src/modules/ordersDetailModal.js", function(__require, __exports) {
  */
 
 const { esc, safeUrl, cleanText, uid, can } = __require("./src/core/security.js");
-const { faNumber, formatToman, displayJalali, toJalaliISO } = __require("./src/core/jalali.js");
+const { faNumber, formatToman, parseAmount, displayJalali, toJalaliISO } = __require("./src/core/jalali.js");
 const { PAYMENT_METHODS } = __require("./src/core/store.js");
 const { SHIP_STATUSES, WORK_STATUSES, FOLLOWUP_STATUSES, ordersMetaRepo, checkManualBarcodeDuplicate, computeOrderDelayDays, validateOrderInput } = __require("./src/core/ordersEngine.js");
-const { toCanonicalPhone } = __require("./src/core/crmEngine.js");
+const { toCanonicalPhone, crmRepo } = __require("./src/core/crmEngine.js");
+const { RETURN_REASONS, accRepo } = __require("./src/core/accountingEngine.js");
 const { getOrderPhotos, addOrderPhoto, deleteOrderPhoto, daysUntilPhotoExpiry } = __require("./src/services/photoStore.js");
+const { renderQrSvg, buildTrackingQrPayload, openShippingLabelQrModal } = __require("./src/services/qrEncoder.js");
+const { openCameraBarcodeScannerModal } = __require("./src/services/barcodeScanner.js");
 const { copyToClipboard } = __require("./src/services/messaging.js");
-const { attachJalaliPickers } = __require("./src/ui/jalaliPicker.js");
+const { attachJalaliPickers, attachTomanFormatter } = __require("./src/ui/jalaliPicker.js");
 const { openDialog, showToast } = __require("./src/ui/feedback.js");
 const { syncLinkOrderBack } = __require("./src/modules/ordersLinkModal.js");
 
@@ -16554,6 +17875,15 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
 
   const shipMeta = SHIP_STATUSES[o.shipStatus] || SHIP_STATUSES.unshipped;
   const edits = ordersMetaRepo.getEdits(o.id);
+  const fieldHistory = Array.isArray(rawOrder.history) ? rawOrder.history : [];
+  const isMasked = ctx.store.isMoneyMasked?.() || false;
+  const fmtMoney = (v) => (isMasked ? '•••• تومان' : formatToman(v));
+  const crmOm = crmRepo.getData()?.om?.[o.id] || null;
+  const returnAmount = Number(rawOrder.returnInfo?.amount || (crmOm?.type === 'return' ? crmOm.returnAmount : 0) || 0);
+  const hasReturn = Boolean(rawOrder.returnInfo || crmOm?.type === 'return');
+  const qrMiniSvg = o.parcel?.barcode
+    ? renderQrSvg(buildTrackingQrPayload(o), { className: 'qr-svg-mini', label: 'کد QR رهگیری پستی' })
+    : '';
 
   // سفارش‌های دیگر همین مشتری
   const otherOrders = o.canonicalPhone
@@ -16573,6 +17903,7 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
             <span class="pill pill-info">کد سفارش: #${faNumber(o.oc || o.code)}</span>
             ${o.cc ? `<span class="pill pill-gold">کد مشتری: #${faNumber(o.cc)}</span>` : ''}
             ${o.rt === 'x' ? '<span class="pill pill-bad">🔄 نیاز به تعویض</span>' : ''}
+            ${hasReturn ? `<span class="pill pill-bad">↩️ مرجوعی (${fmtMoney(returnAmount)})</span>` : ''}
             ${o.archived ? '<span class="pill pill-muted">🗄️ بایگانی‌شده</span>' : ''}
           </div>
           <div class="toolbar">
@@ -16618,8 +17949,8 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
           <span><strong>شهر:</strong> ${esc(o.city || 'نامشخص')}</span>
           <span><strong>محصول:</strong> ${esc(o.product)}</span>
           <span><strong>رنگ / سایز:</strong> ${esc(o.color || '—')} / ${esc(o.size || '—')}</span>
-          <span><strong>مبلغ کل:</strong> ${formatToman(o.amountToman)}</span>
-          <span><strong>دریافتی / روش:</strong> ${formatToman(o.deposit || 0)} (${esc(PAYMENT_METHODS[o.paymentMethod] || o.paymentMethod || '—')})</span>
+          <span><strong>مبلغ کل:</strong> ${fmtMoney(o.amountToman)}</span>
+          <span><strong>دریافتی / روش:</strong> ${fmtMoney(o.deposit || 0)} (${esc(PAYMENT_METHODS[o.paymentMethod] || o.paymentMethod || '—')})</span>
           <span><strong>تأمین‌کننده:</strong> ${esc(o.sups.join(' + ') || o.supplier)}</span>
           <span><strong>کدپستی:</strong> <span class="ltr mono">${esc(o.postal_code || 'ثبت نشده')}</span></span>
         </div>
@@ -16637,6 +17968,7 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
               ? `<button type="button" class="btn btn-sm" data-cp="${esc(o.parcel.barcode)}" data-cp-lbl="بارکد">📋 کپی بارکد</button>`
               : ''
           }
+          <button type="button" class="btn btn-sm" id="od-qr-label">🏷️ برچسب QR پستی</button>
           ${o.displayPhone ? `<a class="btn btn-sm" href="${safeUrl(`tel:${o.displayPhone}`)}">📞 تماس</a>` : ''}
         </div>
 
@@ -16652,11 +17984,14 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
           </div>
           ${
             o.parcel
-              ? `<div class="order-meta">
-                   <span><strong>گیرنده:</strong> ${esc(o.parcel.receiver || o.customerName)}</span>
-                   <span><strong>شهر مقصد:</strong> ${esc(o.parcel.city || o.city || '—')}</span>
-                   <span><strong>تاریخ ارسال:</strong> ${displayJalali(o.parcel.date)}</span>
-                   <span><strong>بارکد:</strong> <span class="mono ltr">${esc(o.parcel.barcode)}</span></span>
+              ? `<div class="qr-label-grid">
+                   <div class="order-meta">
+                     <span><strong>گیرنده:</strong> ${esc(o.parcel.receiver || o.customerName)}</span>
+                     <span><strong>شهر مقصد:</strong> ${esc(o.parcel.city || o.city || '—')}</span>
+                     <span><strong>تاریخ ارسال:</strong> ${displayJalali(o.parcel.date)}</span>
+                     <span><strong>بارکد:</strong> <span class="mono ltr">${esc(o.parcel.barcode)}</span></span>
+                   </div>
+                   ${qrMiniSvg ? `<div class="qr-box">${qrMiniSvg}</div>` : ''}
                  </div>
                  <div class="toolbar">
                    <a class="btn btn-sm btn-primary" href="${safeUrl(`https://tracking.post.ir/?id=${encodeURIComponent(o.parcel.barcode)}`)}" target="_blank" rel="noopener noreferrer">🌐 استعلام در سایت پست ↗</a>
@@ -16670,7 +18005,10 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
               ? `<div class="form-grid-2">
                    <div class="field">
                      <label for="od-barcode">کد رهگیری ۲۴ رقمی</label>
-                     <input class="input ltr mono" id="od-barcode" maxlength="30" placeholder="۲۴ رقم کد رهگیری پست" value="${esc(o.parcel?.barcode || '')}" />
+                     <div class="toolbar">
+                       <input class="input ltr mono flex-1" id="od-barcode" maxlength="30" placeholder="۲۴ رقم کد رهگیری پست" value="${esc(o.parcel?.barcode || '')}" />
+                       <button type="button" class="btn btn-sm" id="od-scan-barcode" title="اسکن با دوربین یا بارکدخوان USB">📷 اسکن</button>
+                     </div>
                    </div>
                    <div class="field">
                      <label for="od-ship-date">تاریخ ارسال (شمسی)</label>
@@ -16743,13 +18081,19 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
             : ''
         }
 
-        <!-- سابقه تغییرات سفارش -->
+        <!-- سابقه تغییرات و تاریخچه فیلدبه‌فیلد سفارش -->
         ${
-          edits.length
+          fieldHistory.length || edits.length
             ? `<div class="panel pad-sm stack">
-                 <strong class="small">📜 سابقه ویرایش‌ها (${faNumber(edits.length)})</strong>
+                 <strong class="small">📜 سابقه‌ی این سفارش (${faNumber(fieldHistory.length + edits.length)} رویداد)</strong>
+                 ${fieldHistory
+                   .slice(0, 12)
+                   .map(
+                     (h) => `<div class="small muted">• ${esc(new Date(h.at).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' }))} · <strong>${esc(h.by || 'کاربر')}</strong> · <strong>${esc(h.field)}</strong>: «${esc(String(h.from ?? '—'))}» ← «${esc(String(h.to ?? '—'))}»</div>`
+                   )
+                   .join('')}
                  ${edits
-                   .slice(0, 5)
+                   .slice(0, 8)
                    .map(
                      (ed) => `<div class="small muted">• ${esc(new Date(ed.at).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' }))} · <strong>${esc(ed.by)}</strong>: ${esc(ed.summary)}</div>`
                    )
@@ -16764,6 +18108,7 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
           ${canAcc ? '<button type="button" class="btn btn-sm btn-primary" id="od-acc-edit">🧮 اعداد حسابداری</button>' : ''}
           ${canSms ? '<button type="button" class="btn btn-sm" id="od-msg-center">💬 مرکز پیام</button>' : ''}
           ${canEdit ? '<button type="button" class="btn btn-sm" id="od-edit">✏️ ویرایش کامل</button>' : ''}
+          ${canPay || canEdit ? '<button type="button" class="btn btn-sm btn-danger" id="od-return-btn">↩️ ثبت مرجوعی کامل / جزئی</button>' : ''}
           ${
             canArchive
               ? `<button type="button" class="btn btn-sm btn-danger" id="od-archive">${o.archived ? '↩ بازگردانی از بایگانی' : '🗄️ بایگانی سفارش'}</button>`
@@ -16881,6 +18226,24 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
         openOrderDetailModalUnified(ctx, o.id, { onEdit, onMessage });
       };
 
+      body.querySelector('#od-qr-label')?.addEventListener('click', () => {
+        openShippingLabelQrModal(o);
+      });
+
+      body.querySelector('#od-scan-barcode')?.addEventListener('click', () => {
+        openCameraBarcodeScannerModal({
+          title: `📷 اسکن بارکد سفارش #${faNumber(o.oc || o.code)}`,
+          onDetected(code) {
+            const inp = body.querySelector('#od-barcode');
+            if (inp) {
+              inp.value = code;
+              inp.focus();
+            }
+            showToast(`کد ${code} اسکن شد؛ برای ثبت دکمه ذخیره بارکد را بزنید.`, 'ok');
+          },
+        });
+      });
+
       body.querySelector('#od-save-barcode')?.addEventListener('click', () => {
         const rawBc = body.querySelector('#od-barcode')?.value.trim() || '';
         const rawDate = body.querySelector('#od-ship-date')?.value.trim() || toJalaliISO();
@@ -16917,6 +18280,162 @@ function openOrderDetailModalUnified(ctx, orderId, { onEdit, onMessage } = {}) {
         } else {
           commitManualBarcode(dupCheck.barcode, dateCheck.normalizedDate);
         }
+      });
+
+      // ثبت مرجوعی کامل یا جزئی با اتصال هم‌زمان به CRM، حسابداری و برگشت موجودی انبار
+      body.querySelector('#od-return-btn')?.addEventListener('click', () => {
+        const dlg = document.createElement('dialog');
+        dlg.className = 'app-dialog';
+        const defaultAmt = returnAmount > 0 ? returnAmount : (o.amountToman || 0);
+        dlg.innerHTML = `
+          <div class="dialog-header">
+            <h2>↩️ ثبت مرجوعی سفارش #${faNumber(o.oc || o.code)}</h2>
+            <button type="button" class="icon-btn" data-ret-close aria-label="بستن">✕</button>
+          </div>
+          <form id="od-ret-form" class="dialog-body stack">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="ret-kind">نوع مرجوعی</label>
+                <select class="select" id="ret-kind">
+                  <option value="full" ${!rawOrder.returnInfo || rawOrder.returnInfo.kind === 'full' ? 'selected' : ''}>مرجوعی کامل (کل مبلغ سفارش)</option>
+                  <option value="partial" ${rawOrder.returnInfo?.kind === 'partial' ? 'selected' : ''}>مرجوعی جزئی (مبلغ دلخواه)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="ret-amount">مبلغ برگشتی به مشتری (تومان)</label>
+                <input class="input ltr" id="ret-amount" data-toman-input inputmode="numeric" value="${esc(defaultAmt)}" />
+              </div>
+              <div class="field">
+                <label for="ret-reason">دلیل مرجوعی *</label>
+                <select class="select" id="ret-reason">
+                  ${RETURN_REASONS.map((r) => `<option value="${esc(r)}" ${rawOrder.returnInfo?.reason === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="ret-note">توضیح تکمیلی</label>
+                <input class="input" id="ret-note" placeholder="مثلاً تغییر سایز از ۴۲ به ۴۳" value="${esc(rawOrder.returnInfo?.note || '')}" />
+              </div>
+            </div>
+            <label class="small">
+              <input type="checkbox" id="ret-restock" checked />
+              برگشت کالا به موجودی انبار (+۱ عدد برای «${esc(o.product)}»)
+            </label>
+            <div class="toolbar justify-end">
+              <button type="button" class="btn btn-sm" data-ret-close>انصراف</button>
+              <button type="submit" class="btn btn-sm btn-danger">✔ ثبت نهایی مرجوعی</button>
+            </div>
+          </form>
+        `;
+        const closeRet = () => {
+          dlg.close();
+          dlg.remove();
+        };
+        dlg.querySelectorAll('[data-ret-close]').forEach((b) => b.addEventListener('click', closeRet));
+        attachTomanFormatter(dlg);
+
+        const kindSel = dlg.querySelector('#ret-kind');
+        const amtInp = dlg.querySelector('#ret-amount');
+        const syncKind = () => {
+          if (kindSel.value === 'full') {
+            amtInp.value = String(o.amountToman || 0);
+            amtInp.readOnly = true;
+          } else {
+            amtInp.readOnly = false;
+          }
+        };
+        kindSel?.addEventListener('change', syncKind);
+        syncKind();
+
+        dlg.querySelector('#od-ret-form')?.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const kind = kindSel.value === 'partial' ? 'partial' : 'full';
+          const refundAmt = kind === 'full' ? (o.amountToman || 0) : parseAmount(amtInp.value);
+          if (refundAmt <= 0 || refundAmt > (o.amountToman || refundAmt)) {
+            showToast('مبلغ مرجوعی باید بیشتر از صفر و حداکثر برابر مبلغ سفارش باشد.', 'bad');
+            return;
+          }
+          const reason = dlg.querySelector('#ret-reason').value || 'سایر';
+          const note = cleanText(dlg.querySelector('#ret-note').value, 240);
+          const restocked = Boolean(dlg.querySelector('#ret-restock').checked);
+          const actor = ctx.store.getState().settings.operatorName || 'کاربر';
+
+          // ۱) ثبت در CRM (om.type = 'return' بدون cancelled=true تا در گزارش فروش خالص و دلایل مرجوعی دقیق بیاید)
+          crmRepo.mutate((d) => {
+            d.om = d.om || {};
+            d.om[o.id] = {
+              ...(d.om[o.id] || {}),
+              type: 'return',
+              returnAmount: refundAmt,
+              cancelled: false,
+              updatedAt: Date.now(),
+            };
+          });
+
+          // ۲) همگام‌سازی دلیل مرجوعی در حسابداری
+          let accPeriodWarn = false;
+          try {
+            accRepo.saveOrderFin(o.id, o.date, { returnReason: reason, returnNote: note }, { actor });
+          } catch {
+            accPeriodWarn = true;
+          }
+
+          // ۳) برگشت کالا به انبار
+          if (restocked) {
+            const accFin = accRepo.getData()?.orderFin?.[o.id];
+            const unitCost = Number(accFin?.buy || o.accounting?.buyCost || 0);
+            accRepo.adjustInventory(
+              {
+                name: o.product,
+                color: o.color || '',
+                size: String(o.size || ''),
+                qtyDelta: 1,
+                unitCost,
+              },
+              actor
+            );
+          }
+
+          // ۴) ثبت در سفارش + سابقه فیلدبه‌فیلد + Audit Log
+          const retSummary = `${kind === 'full' ? 'مرجوعی کامل' : 'مرجوعی جزئی'} (${formatToman(refundAmt)}) — ${reason}`;
+          ctx.store.update((s) => {
+            const t = s.orders.find((x) => x.id === o.id);
+            if (t) {
+              t.returnInfo = {
+                kind,
+                amount: refundAmt,
+                reason,
+                note,
+                restocked,
+                at: Date.now(),
+                by: actor,
+              };
+              t.history = Array.isArray(t.history) ? t.history : [];
+              t.history.unshift({
+                at: Date.now(),
+                date: toJalaliISO(),
+                by: actor,
+                field: 'مرجوعی',
+                from: hasReturn ? `مرجوعی (${formatToman(returnAmount)})` : 'عادی',
+                to: retSummary + (restocked ? ' + برگشت به انبار' : ''),
+              });
+              if (t.history.length > 100) t.history.length = 100;
+              t.updatedAt = Date.now();
+            }
+          }, `ثبت ${retSummary} برای سفارش #${o.oc || o.code}`);
+
+          ordersMetaRepo.recordEdit(o.id, actor, retSummary);
+          closeRet();
+          showToast(
+            accPeriodWarn
+              ? 'مرجوعی و برگشت انبار ثبت شد (توجه: دوره حسابداری این ماه بسته است).'
+              : 'مرجوعی ثبت و در CRM، حسابداری و انبار اعمال شد ✔',
+            accPeriodWarn ? 'warn' : 'ok'
+          );
+          openOrderDetailModalUnified(ctx, o.id, { onEdit, onMessage });
+        });
+
+        document.body.appendChild(dlg);
+        dlg.showModal();
       });
 
       // پاک کردن بارکد با تأیید
@@ -17454,6 +18973,8 @@ __define("./src/modules/packing.js", function(__require, __exports) {
 const { esc, can } = __require("./src/core/security.js");
 const { faNumber, displayJalali, formatToman, normalizePersian } = __require("./src/core/jalali.js");
 const { ordersMetaRepo, detectCityFromAddress } = __require("./src/core/ordersEngine.js");
+const { openCameraBarcodeScannerModal } = __require("./src/services/barcodeScanner.js");
+const { openShippingLabelQrModal } = __require("./src/services/qrEncoder.js");
 const { showToast } = __require("./src/ui/feedback.js");
 
 let pkBy = 'date'; // 'date' | 'product' | 'name' | 'city'
@@ -17515,6 +19036,7 @@ function renderPackingView(root, ctx) {
 
       <div class="toolbar">
         <input type="search" class="input search-grow" id="pk-search" placeholder="جستجو در صف بسته‌بندی (نام، محصول، شهر، کد سفارش)..." value="${esc(pkQuery)}" />
+        <button type="button" class="btn btn-sm btn-gold" id="pk-scan-btn">📷 اسکن بارکد / QR</button>
         <div class="chip-bar">
           <button type="button" class="chip ${pkBy === 'date' ? 'active' : ''}" data-pkby="date">📅 تاریخ</button>
           <button type="button" class="chip ${pkBy === 'product' ? 'active' : ''}" data-pkby="product">👞 مدل محصول</button>
@@ -17554,6 +19076,7 @@ function renderPackingView(root, ctx) {
                     <div class="small muted">${esc(o.address || 'آدرس ثبت نشده')}</div>
                     <div class="order-actions">
                       <button type="button" class="btn btn-sm btn-gold" data-pk-barcode="${esc(o.id)}">📮 جزئیات / ثبت بارکد</button>
+                      <button type="button" class="btn btn-sm" data-pk-qr="${esc(o.id)}">🏷️ برچسب QR</button>
                     </div>
                   </article>`;
                 })
@@ -17617,8 +19140,38 @@ function renderPackingView(root, ctx) {
     });
   });
 
+  root.querySelector('#pk-scan-btn')?.addEventListener('click', () => {
+    openCameraBarcodeScannerModal({
+      title: '📷 اسکن بارکد یا کد QR در بسته‌بندی',
+      onDetected(code) {
+        const all = state.orders.map((o) => ordersMetaRepo.enrichOrder(o));
+        const match = all.find(
+          (o) =>
+            String(o.oc || o.code) === code ||
+            String(o.id) === code ||
+            String(o.parcel?.barcode || o.barcode || '').includes(code)
+        );
+        if (match) {
+          showToast(`سفارش #${faNumber(match.oc || match.code)} (${match.customerName}) باز شد.`, 'ok');
+          ctx.actions.openOrderDetail(match.id);
+        } else {
+          pkQuery = code;
+          renderPackingView(root, ctx);
+          showToast(`جستجو برای کد ${code} انجام شد.`, 'info');
+        }
+      },
+    });
+  });
+
   root.querySelectorAll('[data-pk-barcode]').forEach((btn) => {
     btn.addEventListener('click', () => ctx.actions.openOrderDetail(btn.dataset.pkBarcode));
+  });
+
+  root.querySelectorAll('[data-pk-qr]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const found = allUnshipped.find((o) => o.id === btn.dataset.pkQr);
+      if (found) openShippingLabelQrModal(found);
+    });
   });
 }
 
@@ -17641,6 +19194,8 @@ const { faNumber, normalizePersian, displayJalali, toJalaliISO } = __require("./
 const { ordersMetaRepo, matchAll, applyMatch } = __require("./src/core/ordersEngine.js");
 const { parsePostalReceiptText } = __require("./src/services/importExport.js");
 const { extractReceiptFromFile, openPostalPrintModal } = __require("./src/services/pdfReceiptService.js");
+const { openCameraBarcodeScannerModal } = __require("./src/services/barcodeScanner.js");
+const { openShippingLabelQrModal } = __require("./src/services/qrEncoder.js");
 const { openDialog, showToast, renderBarList } = __require("./src/ui/feedback.js");
 const { syncLinkOrderBack } = __require("./src/modules/ordersLinkModal.js");
 
@@ -17692,6 +19247,7 @@ function renderParcelsView(root, ctx) {
       <div class="panel-header">
         <h3>📮 جستجو، ورود رسید و تطبیق هوشمند پستی</h3>
         <div class="toolbar">
+          <button type="button" class="btn btn-sm" id="prc-scan-btn">📷 اسکن بارکد</button>
           ${canSmart ? '<button type="button" class="btn btn-sm btn-gold" id="prc-rematch-btn">🧠 تطبیق مجدد ارسال‌نشده‌ها</button>' : ''}
           <button type="button" class="btn btn-sm" id="prc-print-btn">🖨️ چاپ برچسب پستی</button>
           ${canImport ? '<button type="button" class="btn btn-primary btn-sm" id="prc-import-btn">📄 ورود رسید پست (PDF / متن / CSV)</button>' : ''}
@@ -17730,6 +19286,7 @@ function renderParcelsView(root, ctx) {
                   <div class="mono ltr small fw-bold">${esc(p.barcode)}</div>
                   <div class="order-actions">
                     <a class="btn btn-sm btn-primary" href="${safeUrl(`https://tracking.post.ir/?id=${encodeURIComponent(p.barcode)}`)}" target="_blank" rel="noopener noreferrer">پیگیری در پست ↗</a>
+                    <button type="button" class="btn btn-sm" data-prc-qr="${esc(p.id)}">🏷️ QR</button>
                     ${p.orderId ? `<button type="button" class="btn btn-sm" data-prc-ord="${esc(p.orderId)}">مشاهده سفارش</button>` : ''}
                   </div>
                 </article>`
@@ -17788,6 +19345,43 @@ function renderParcelsView(root, ctx) {
       renderParcelsView(root, ctx);
     });
   });
+  root.querySelector('#prc-scan-btn')?.addEventListener('click', () => {
+    openCameraBarcodeScannerModal({
+      title: '📷 اسکن بارکد مرسوله',
+      onDetected(code) {
+        const hitParcel = state.parcels.find((p) => String(p.barcode || '').includes(code));
+        if (hitParcel?.orderId) {
+          showToast(`سفارش متصل به بارکد ${code} باز شد.`, 'ok');
+          ctx.actions.openOrderDetail(hitParcel.orderId);
+          return;
+        }
+        searchQuery = code;
+        renderParcelsView(root, ctx);
+        showToast(hitParcel ? 'مرسوله در فهرست فیلتر شد.' : `جستجو برای بارکد ${code} انجام شد.`, hitParcel ? 'ok' : 'warn');
+      },
+    });
+  });
+
+  root.querySelectorAll('[data-prc-qr]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const prc = state.parcels.find((p) => p.id === btn.dataset.prcQr);
+      if (!prc) return;
+      const linked = prc.orderId ? state.orders.find((o) => o.id === prc.orderId) : null;
+      if (linked) {
+        openShippingLabelQrModal(ordersMetaRepo.enrichOrder(linked));
+      } else {
+        openShippingLabelQrModal({
+          code: '—',
+          customerName: prc.name || 'گیرنده',
+          city: prc.city || '',
+          date: prc.date || '',
+          barcode: prc.barcode,
+          parcel: { receiver: prc.name, city: prc.city, date: prc.date, barcode: prc.barcode },
+        });
+      }
+    });
+  });
+
   root.querySelectorAll('[data-prc-ord]').forEach((btn) => {
     btn.addEventListener('click', () => ctx.actions.openOrderDetail(btn.dataset.prcOrd));
   });
@@ -19024,7 +20618,7 @@ function openUserPermsModal(ctx, user) {
         });
       });
 
-      body.querySelector('#usr-perm-form')?.addEventListener('submit', (e) => {
+      body.querySelector('#usr-perm-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const roleKey = body.querySelector('#up-role').value;
         const email = cleanText(body.querySelector('#up-email').value, 120).toLowerCase();
@@ -19032,18 +20626,19 @@ function openUserPermsModal(ctx, user) {
         const permissions = Array.from(body.querySelectorAll('[data-perm-chk]:checked')).map((cb) => cb.dataset.permChk);
         const canViewPrivate = sections.includes('priv') || roleKey === 'admin' || roleKey === 'accountant';
 
-        ctx.store.update((s) => {
-          const target = (s.users || []).find((x) => x.id === user.id);
-          if (!target) return;
-          target.roleKey = roleKey;
-          target.email = email;
-          target.sections = sections;
-          target.permissions = permissions;
-          target.canViewPrivate = canViewPrivate;
-        }, `به‌روزرسانی نقش و مجوزهای ریز همکار: ${user.name} (${roleKey})`);
-
-        close();
-        showToast('مجوزهای همکار ذخیره شد.', 'ok');
+        try {
+          await getActiveAdapter().updateMemberRole(user.id, {
+            roleKey,
+            email,
+            sections,
+            permissions,
+            canViewPrivate,
+          });
+          close();
+          showToast('مجوزهای همکار ذخیره شد.', 'ok');
+        } catch (err) {
+          showToast(`خطا در ذخیره مجوزها: ${err.message}`, 'bad');
+        }
       });
     },
   });
@@ -19151,6 +20746,7 @@ async function renderToolsView(root, ctx) {
           <button type="button" class="btn btn-sm btn-primary" id="bk-snap-now">📸 ثبت اسنپ‌شات فوری</button>
           <button type="button" class="btn btn-sm" id="bk-dl-json">⬇️ دانلود بکاپ کامل JSON</button>
           <button type="button" class="btn btn-sm" id="bk-up-json">⬆️ بازیابی از فایل JSON</button>
+          <button type="button" class="btn btn-sm btn-gold" id="bk-dl-standalone-html">📦 دانلود فایل HTML یکجا</button>
         </div>
         <p class="small muted">اسنپ‌شات‌های IndexedDB این دستگاه (${faNumber(snapshots.length)} نسخه):</p>
         ${
@@ -19273,11 +20869,12 @@ async function renderToolsView(root, ctx) {
               const permCount = Array.isArray(u.permissions)
                 ? u.permissions.length
                 : (ROLE_PRESETS[u.roleKey]?.permissions || []).length;
+              const isActive = u.active !== false;
               return `
             <div class="order-card">
               <div class="order-card-top">
                 <div>
-                  <strong>${esc(u.name)} ${isSelf ? '<span class="pill pill-info">شما (قفل ویرایش نقش)</span>' : ''}</strong>
+                  <strong>${esc(u.name)} ${isSelf ? '<span class="pill pill-info">شما (قفل ویرایش نقش)</span>' : ''} ${!isActive ? '<span class="pill pill-bad">غیرفعال</span>' : ''}</strong>
                   <div class="small muted">نقش: ${esc(ROLE_PRESETS[u.roleKey]?.label || u.roleKey)} · ${faNumber(permCount)} مجوز · ${u.canViewPrivate ? 'محرمانه باز' : 'محدود عملیاتی'}</div>
                 </div>
                 ${
@@ -19285,6 +20882,7 @@ async function renderToolsView(root, ctx) {
                     ? `<div class="toolbar">
                         <button type="button" class="btn btn-sm" data-usr-perms="${esc(u.id)}" ${isSelf ? 'disabled title="تغییر نقش خود مجاز نیست"' : ''}>🔐 مجوزها</button>
                         <button type="button" class="btn btn-sm" data-usr-priv="${esc(u.id)}" ${isSelf ? 'disabled' : ''}>${u.canViewPrivate ? '🔒 بستن محرمانه' : '🔓 محرمانه'}</button>
+                        <button type="button" class="btn btn-sm" data-usr-active="${esc(u.id)}" ${isSelf ? 'disabled' : ''}>${isActive ? '⏸ غیرفعال' : '▶ فعال‌سازی'}</button>
                         <button type="button" class="btn btn-sm btn-danger" data-usr-del="${esc(u.id)}" ${isSelf ? 'disabled' : ''}>حذف</button>
                       </div>`
                     : ''
@@ -19640,29 +21238,19 @@ async function renderToolsView(root, ctx) {
       `,
       onMount(body, close) {
         body.querySelector('#uf-cancel')?.addEventListener('click', close);
-        body.querySelector('#usr-form')?.addEventListener('submit', (e) => {
+        body.querySelector('#usr-form')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const name = cleanText(body.querySelector('#uf-name').value, 60);
           if (!name) return;
           const roleKey = body.querySelector('#uf-role').value;
           const canViewPrivate = body.querySelector('#uf-priv').checked;
-          const preset = ROLE_PRESETS[roleKey] || ROLE_PRESETS.operator;
-          const sections = Array.from(new Set([...(preset.sections || ['o', 'v2', 'w1']), ...(canViewPrivate ? ['priv'] : [])]));
-          ctx.store.update((s) => {
-            if (!Array.isArray(s.users)) s.users = [];
-            s.users.push({
-              id: uid('usr'),
-              name,
-              roleKey,
-              canViewPrivate,
-              sections,
-              permissions: [...(preset.permissions || [])],
-              active: true,
-            });
-            if (!s.lists.sellers.includes(name)) s.lists.sellers.push(name);
-          }, `افزودن همکار جدید: ${name}`);
-          close();
-          showToast('عضو جدید به تیم اضافه شد.', 'ok');
+          try {
+            await getActiveAdapter().createMember({ name, roleKey, canViewPrivate });
+            close();
+            showToast('عضو جدید به تیم اضافه شد.', 'ok');
+          } catch (err) {
+            showToast(`خطا در افزودن همکار: ${err.message}`, 'bad');
+          }
         });
       },
     });
@@ -19677,7 +21265,7 @@ async function renderToolsView(root, ctx) {
   });
 
   root.querySelectorAll('[data-usr-priv]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (!isAdmin) return;
       const id = btn.dataset.usrPriv;
       const target = (state.users || []).find((x) => x.id === id);
@@ -19685,20 +21273,36 @@ async function renderToolsView(root, ctx) {
         showToast('ویرایش دسترسی خود کاربر مجاز نیست.', 'bad');
         return;
       }
-      ctx.store.update((s) => {
-        const u = (s.users || []).find((x) => x.id === id);
-        if (!u) return;
-        u.canViewPrivate = !u.canViewPrivate;
-        const sec = new Set(Array.isArray(u.sections) ? u.sections : ROLE_PRESETS[u.roleKey]?.sections || ['o', 'v2', 'w1']);
-        if (u.canViewPrivate) sec.add('priv');
-        else sec.delete('priv');
-        u.sections = Array.from(sec);
-      }, `تغییر سطح دسترسی محرمانه همکار: ${target.name}`);
+      try {
+        await getActiveAdapter().updateMemberRole(id, { canViewPrivate: !target.canViewPrivate });
+        showToast('سطح دسترسی محرمانه به‌روزرسانی شد.', 'ok');
+      } catch (err) {
+        showToast(`خطا در تغییر دسترسی: ${err.message}`, 'bad');
+      }
+    });
+  });
+
+  root.querySelectorAll('[data-usr-active]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!isAdmin) return;
+      const id = btn.dataset.usrActive;
+      const target = (state.users || []).find((x) => x.id === id);
+      if (!target || isSameOperatorUser(target, state)) {
+        showToast('غیرفعال کردن حساب کاربری خودتان مجاز نیست.', 'bad');
+        return;
+      }
+      const nextActive = target.active === false;
+      try {
+        await getActiveAdapter().toggleMemberActive(id, nextActive);
+        showToast(nextActive ? 'همکار فعال شد.' : 'همکار غیرفعال شد.', 'ok');
+      } catch (err) {
+        showToast(`خطا در تغییر وضعیت همکار: ${err.message}`, 'bad');
+      }
     });
   });
 
   root.querySelectorAll('[data-usr-del]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (!isAdmin) return;
       const id = btn.dataset.usrDel;
       const target = (state.users || []).find((x) => x.id === id);
@@ -19706,10 +21310,12 @@ async function renderToolsView(root, ctx) {
         showToast('حذف حساب کاربری خودتان مجاز نیست.', 'bad');
         return;
       }
-      ctx.store.update((s) => {
-        s.users = (s.users || []).filter((x) => x.id !== id);
-      }, `حذف عضو تیم: ${target.name}`);
-      showToast('کاربر از فهرست تیم حذف شد.', 'ok');
+      try {
+        await getActiveAdapter().deleteMember(id);
+        showToast('کاربر از فهرست تیم حذف شد.', 'ok');
+      } catch (err) {
+        showToast(`خطا در حذف همکار: ${err.message}`, 'bad');
+      }
     });
   });
 
@@ -19746,6 +21352,24 @@ async function renderToolsView(root, ctx) {
   root.querySelector('#bk-dl-json')?.addEventListener('click', () => {
     exportFullBackupJson(ctx.store.getState());
     showToast('فایل پشتیبان JSON دانلود شد.', 'ok');
+  });
+  root.querySelector('#bk-dl-standalone-html')?.addEventListener('click', async () => {
+    try {
+      const res = await fetch('./emperor-leather-web.html', { cache: 'no-store' });
+      if (!res.ok) throw new Error('فایل روی سرور در دسترس نیست');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'emperor-leather-web.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('فایل یکجای emperor-leather-web.html دانلود شد.', 'ok');
+    } catch {
+      showToast('برای دانلود مستقیم از لینک /emperor-leather-web.html استفاده کنید.', 'warn');
+    }
   });
   root.querySelector('#bk-up-json')?.addEventListener('click', () => {
     const fileInput = document.getElementById('global-file-json');
@@ -19809,7 +21433,7 @@ __define("./src/services/backendAdapter.js", function(__require, __exports) {
  *    - عدم بازگردانی سفارش‌های بایگانی/حذف‌شده هنگام ادغام چنددستگاهی
  */
 
-const { sessionStore } = __require("./src/core/security.js");
+const { sessionStore, cleanText, uid, ROLE_PRESETS } = __require("./src/core/security.js");
 const { store } = __require("./src/core/store.js");
 const { crmRepo } = __require("./src/core/crmEngine.js");
 const { accRepo } = __require("./src/core/accountingEngine.js");
@@ -19924,6 +21548,80 @@ class LocalAdapter {
   async push() {
     await store.saveSnapshot();
     return { ok: true, message: 'اسنپ‌شات محلی با موفقیت ثبت شد.' };
+  }
+
+  async listMembers() {
+    return { ok: true, members: [...(store.getState().users || [])] };
+  }
+
+  async createMember({ name, email = '', roleKey = 'operator', canViewPrivate = false, sections, permissions } = {}) {
+    const cleanName = cleanText(name, 60);
+    if (!cleanName) throw new Error('نام همکار الزامی است.');
+    const preset = ROLE_PRESETS[roleKey] || ROLE_PRESETS.operator;
+    const finalSections = Array.isArray(sections)
+      ? sections
+      : Array.from(new Set([...(preset.sections || ['o', 'v2', 'w1']), ...(canViewPrivate ? ['priv'] : [])]));
+    const finalPerms = Array.isArray(permissions) ? permissions : [...(preset.permissions || [])];
+    const member = {
+      id: uid('usr'),
+      name: cleanName,
+      email: cleanText(email, 120).toLowerCase(),
+      roleKey,
+      canViewPrivate: Boolean(canViewPrivate || finalSections.includes('priv')),
+      sections: finalSections,
+      permissions: finalPerms,
+      active: true,
+    };
+    store.update((s) => {
+      if (!Array.isArray(s.users)) s.users = [];
+      s.users.push(member);
+      if (!s.lists.sellers.includes(cleanName)) s.lists.sellers.push(cleanName);
+    }, `افزودن همکار جدید: ${cleanName}`);
+    return { ok: true, member };
+  }
+
+  async updateMemberRole(id, { roleKey, email, canViewPrivate, sections, permissions } = {}) {
+    let updated = null;
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (!target) return;
+      if (roleKey !== undefined) target.roleKey = roleKey;
+      if (email !== undefined) target.email = cleanText(email, 120).toLowerCase();
+      if (Array.isArray(sections)) target.sections = sections;
+      if (Array.isArray(permissions)) target.permissions = permissions;
+      if (canViewPrivate !== undefined) {
+        target.canViewPrivate = Boolean(canViewPrivate);
+        const secSet = new Set(Array.isArray(target.sections) ? target.sections : ROLE_PRESETS[target.roleKey]?.sections || ['o', 'v2', 'w1']);
+        if (target.canViewPrivate) secSet.add('priv');
+        else secSet.delete('priv');
+        target.sections = Array.from(secSet);
+      }
+      updated = { ...target };
+    }, `به‌روزرسانی نقش و مجوزهای همکار (${id})`);
+    if (!updated) throw new Error('همکار مورد نظر یافت نشد.');
+    return { ok: true, member: updated };
+  }
+
+  async toggleMemberActive(id, active) {
+    let updated = null;
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (!target) return;
+      target.active = active !== undefined ? Boolean(active) : target.active === false;
+      updated = { ...target };
+    }, `تغییر وضعیت فعال/غیرفعال همکار (${id})`);
+    if (!updated) throw new Error('همکار مورد نظر یافت نشد.');
+    return { ok: true, member: updated };
+  }
+
+  async deleteMember(id) {
+    let removedName = '';
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (target) removedName = target.name || id;
+      s.users = (s.users || []).filter((x) => x.id !== id);
+    }, `حذف عضو تیم: ${removedName || id}`);
+    return { ok: true, id };
   }
 }
 
@@ -20083,6 +21781,64 @@ class DockerRestAdapter {
 
   async listServerBackups() {
     return this.#request('/backups');
+  }
+
+  async listMembers() {
+    const res = await this.#request('/members');
+    const members = Array.isArray(res?.members) ? res.members : Array.isArray(res) ? res : [];
+    store.update((s) => {
+      s.users = members;
+    }, 'دریافت فهرست اعضای تیم از سرور');
+    return { ok: true, members };
+  }
+
+  async createMember(payload) {
+    const res = await this.#request('/members', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const member = res?.member || res;
+    if (member?.id) {
+      store.update((s) => {
+        if (!Array.isArray(s.users)) s.users = [];
+        if (!s.users.some((u) => u.id === member.id)) s.users.push(member);
+        if (member.name && !s.lists.sellers.includes(member.name)) s.lists.sellers.push(member.name);
+      }, `ثبت همکار جدید روی سرور: ${member.name || ''}`);
+    }
+    return { ok: true, member };
+  }
+
+  async updateMemberRole(id, payload) {
+    const res = await this.#request(`/members/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    const member = res?.member || res;
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (target) Object.assign(target, payload, member && typeof member === 'object' ? member : {});
+    }, `به‌روزرسانی نقش و مجوز همکار روی سرور (${id})`);
+    return { ok: true, member };
+  }
+
+  async toggleMemberActive(id, active) {
+    const res = await this.#request(`/members/${encodeURIComponent(id)}/active`, {
+      method: 'PATCH',
+      body: JSON.stringify({ active: Boolean(active) }),
+    });
+    store.update((s) => {
+      const target = (s.users || []).find((x) => x.id === id);
+      if (target) target.active = Boolean(active);
+    }, `تغییر وضعیت فعال بودن همکار روی سرور (${id})`);
+    return { ok: true, member: res?.member || { id, active: Boolean(active) } };
+  }
+
+  async deleteMember(id) {
+    await this.#request(`/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    store.update((s) => {
+      s.users = (s.users || []).filter((x) => x.id !== id);
+    }, `حذف عضو تیم روی سرور (${id})`);
+    return { ok: true, id };
   }
 }
 
@@ -20888,6 +22644,690 @@ __exports.listPromoPhotos = listPromoPhotos;
 __exports.savePromoPhoto = savePromoPhoto;
 __exports.deletePromoPhoto = deletePromoPhoto;
 __exports.copyDataUrlImageToClipboard = copyDataUrlImageToClipboard;
+});
+
+__define("./src/services/qrEncoder.js", function(__require, __exports) {
+/**
+ * مولد کد QR خالص جاوااسکریپت (بدون کتابخانه خارجی، سازگار با CSP سخت‌گیرانه)
+ * استاندارد ISO/IEC 18004 — حالت Byte، سطح تصحیح خطای M، نسخه‌های ۱ تا ۹ (تا ۱۸۰ بایت UTF-8)
+ *
+ * کاربردها:
+ * - ساخت SVG تمیز بدون هیچ inline style برای برچسب پستی و کارت جزئیات سفارش
+ * - لینک مستقیم رهگیری اداره پست: https://tracking.post.ir/?id={barcode}
+ */
+
+const { esc } = __require("./src/core/security.js");
+const { faNumber, displayJalali } = __require("./src/core/jalali.js");
+const { openDialog } = __require("./src/ui/feedback.js");
+
+// جدول نسخه‌های ۱ تا ۹ در سطح تصحیح خطای M (ISO/IEC 18004 Table 9)
+// [version, totalCodewords, ecPerBlock, g1Blocks, g1Data, g2Blocks, g2Data]
+const VERSION_SPECS_M = [
+  [1, 26, 10, 1, 16, 0, 0],
+  [2, 44, 16, 1, 28, 0, 0],
+  [3, 70, 26, 1, 44, 0, 0],
+  [4, 100, 18, 2, 32, 0, 0],
+  [5, 134, 24, 2, 43, 0, 0],
+  [6, 172, 16, 4, 27, 0, 0],
+  [7, 196, 18, 4, 31, 0, 0],
+  [8, 242, 22, 2, 38, 2, 39],
+  [9, 292, 22, 3, 36, 2, 37],
+];
+
+const ALIGN_CENTERS = {
+  1: [],
+  2: [6, 18],
+  3: [6, 22],
+  4: [6, 26],
+  5: [6, 30],
+  6: [6, 34],
+  7: [6, 22, 38],
+  8: [6, 24, 42],
+  9: [6, 26, 46],
+};
+
+const VERSION_INFO_BITS = {
+  7: 0x07c94,
+  8: 0x085bc,
+  9: 0x09a99,
+};
+
+// میدان گالوا GF(256) با چندجمله‌ای 0x11D
+const GF_EXP = new Uint8Array(512);
+const GF_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i += 1) {
+    GF_EXP[i] = x;
+    GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i += 1) {
+    GF_EXP[i] = GF_EXP[i - 255];
+  }
+})();
+
+function gfMul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+}
+
+function rsGeneratorPoly(degree) {
+  let poly = [1];
+  for (let i = 0; i < degree; i += 1) {
+    const next = new Array(poly.length + 1).fill(0);
+    const root = GF_EXP[i];
+    for (let j = 0; j < poly.length; j += 1) {
+      next[j] ^= poly[j];
+      next[j + 1] ^= gfMul(poly[j], root);
+    }
+    poly = next;
+  }
+  return poly;
+}
+
+function rsComputeEc(data, ecCount) {
+  const gen = rsGeneratorPoly(ecCount);
+  const res = new Uint8Array(ecCount);
+  for (let i = 0; i < data.length; i += 1) {
+    const factor = data[i] ^ res[0];
+    res.copyWithin(0, 1);
+    res[ecCount - 1] = 0;
+    if (factor !== 0) {
+      for (let j = 0; j < ecCount; j += 1) {
+        res[j] ^= gfMul(gen[j + 1], factor);
+      }
+    }
+  }
+  return res;
+}
+
+function utf8Bytes(str) {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(String(str || ''));
+  }
+  const s = unescape(encodeURIComponent(String(str || '')));
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i += 1) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+function buildDataCodewords(bytes, totalDataBytes) {
+  const bits = [];
+  const pushBits = (val, len) => {
+    for (let i = len - 1; i >= 0; i -= 1) {
+      bits.push((val >>> i) & 1);
+    }
+  };
+  // Mode: Byte (0100), Count: 8 bits (for V1-V9)
+  pushBits(0b0100, 4);
+  pushBits(bytes.length, 8);
+  for (let i = 0; i < bytes.length; i += 1) {
+    pushBits(bytes[i], 8);
+  }
+  const capacityBits = totalDataBytes * 8;
+  const term = Math.min(4, capacityBits - bits.length);
+  for (let i = 0; i < term; i += 1) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+
+  const out = new Uint8Array(totalDataBytes);
+  let idx = 0;
+  for (let i = 0; i < bits.length && idx < totalDataBytes; i += 8) {
+    let b = 0;
+    for (let j = 0; j < 8; j += 1) b = (b << 1) | bits[i + j];
+    out[idx++] = b;
+  }
+  const pads = [0xec, 0x11];
+  let p = 0;
+  while (idx < totalDataBytes) {
+    out[idx++] = pads[p % 2];
+    p += 1;
+  }
+  return out;
+}
+
+function interleaveBlocks(dataCodewords, spec) {
+  const [, , ecPerBlock, g1Blocks, g1Data, g2Blocks, g2Data] = spec;
+  const dataBlocks = [];
+  const ecBlocks = [];
+  let offset = 0;
+
+  for (let i = 0; i < g1Blocks; i += 1) {
+    const blk = dataCodewords.slice(offset, offset + g1Data);
+    offset += g1Data;
+    dataBlocks.push(blk);
+    ecBlocks.push(rsComputeEc(blk, ecPerBlock));
+  }
+  for (let i = 0; i < g2Blocks; i += 1) {
+    const blk = dataCodewords.slice(offset, offset + g2Data);
+    offset += g2Data;
+    dataBlocks.push(blk);
+    ecBlocks.push(rsComputeEc(blk, ecPerBlock));
+  }
+
+  const maxDataLen = Math.max(g1Data, g2Data);
+  const result = [];
+  for (let i = 0; i < maxDataLen; i += 1) {
+    for (const blk of dataBlocks) {
+      if (i < blk.length) result.push(blk[i]);
+    }
+  }
+  for (let i = 0; i < ecPerBlock; i += 1) {
+    for (const ec of ecBlocks) {
+      result.push(ec[i]);
+    }
+  }
+  return new Uint8Array(result);
+}
+
+function formatInfoBitsM(mask) {
+  // سطح M => 00
+  const data = (0b00 << 3) | (mask & 7);
+  let rem = data << 10;
+  for (let i = 14; i >= 10; i -= 1) {
+    if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
+  }
+  return ((data << 10) | rem) ^ 0x5412;
+}
+
+function maskBit(mask, r, c) {
+  switch (mask) {
+    case 0: return (r + c) % 2 === 0;
+    case 1: return r % 2 === 0;
+    case 2: return c % 3 === 0;
+    case 3: return (r + c) % 3 === 0;
+    case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+    case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+    case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+    case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+    default: return false;
+  }
+}
+
+function evaluatePenalty(mat, size) {
+  let penalty = 0;
+  // Rule 1: runs of 5+ same color
+  for (let r = 0; r < size; r += 1) {
+    let runColor = mat[r][0];
+    let runLen = 1;
+    for (let c = 1; c < size; c += 1) {
+      if (mat[r][c] === runColor) {
+        runLen += 1;
+        if (runLen === 5) penalty += 3;
+        else if (runLen > 5) penalty += 1;
+      } else {
+        runColor = mat[r][c];
+        runLen = 1;
+      }
+    }
+  }
+  for (let c = 0; c < size; c += 1) {
+    let runColor = mat[0][c];
+    let runLen = 1;
+    for (let r = 1; r < size; r += 1) {
+      if (mat[r][c] === runColor) {
+        runLen += 1;
+        if (runLen === 5) penalty += 3;
+        else if (runLen > 5) penalty += 1;
+      } else {
+        runColor = mat[r][c];
+        runLen = 1;
+      }
+    }
+  }
+  // Rule 2: 2x2 blocks
+  for (let r = 0; r < size - 1; r += 1) {
+    for (let c = 0; c < size - 1; c += 1) {
+      const v = mat[r][c];
+      if (v === mat[r][c + 1] && v === mat[r + 1][c] && v === mat[r + 1][c + 1]) {
+        penalty += 3;
+      }
+    }
+  }
+  // Rule 4: dark ratio balance
+  let dark = 0;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (mat[r][c]) dark += 1;
+    }
+  }
+  const pct = (dark * 100) / (size * size);
+  const dev = Math.floor(Math.abs(pct - 50) / 5);
+  penalty += dev * 10;
+  return penalty;
+}
+
+function writeFormatBits(mat, size, mask) {
+  const bits = formatInfoBitsM(mask);
+  const coords1 = [
+    [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+    [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+  ];
+  const coords2 = [
+    [size - 1, 8], [size - 2, 8], [size - 3, 8], [size - 4, 8], [size - 5, 8], [size - 6, 8], [size - 7, 8],
+    [8, size - 8], [8, size - 7], [8, size - 6], [8, size - 5], [8, size - 4], [8, size - 3], [8, size - 2], [8, size - 1],
+  ];
+  for (let i = 0; i < 15; i += 1) {
+    const bit = (bits >>> (14 - i)) & 1;
+    const [r1, c1] = coords1[i];
+    const [r2, c2] = coords2[i];
+    mat[r1][c1] = bit;
+    mat[r2][c2] = bit;
+  }
+}
+
+/**
+ * رمزگذاری متن به ماتریس QR (سطح M، نسخه‌های ۱ تا ۹)
+ */
+function encodeQrMatrix(text) {
+  const bytes = utf8Bytes(text);
+  const spec = VERSION_SPECS_M.find((s) => {
+    const dataBytes = s[3] * s[4] + s[5] * s[6];
+    return bytes.length <= dataBytes - 2;
+  });
+  if (!spec) {
+    throw new Error('متن برای کد QR بیش از حد طولانی است (حداکثر ۱۸۰ بایت).');
+  }
+  const version = spec[0];
+  const totalDataBytes = spec[3] * spec[4] + spec[5] * spec[6];
+  const size = version * 4 + 17;
+
+  const dataCw = buildDataCodewords(bytes, totalDataBytes);
+  const fullCw = interleaveBlocks(dataCw, spec);
+
+  const base = Array.from({ length: size }, () => new Uint8Array(size));
+  const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+  const setFunc = (r, c, val) => {
+    if (r < 0 || r >= size || c < 0 || c >= size) return;
+    base[r][c] = val ? 1 : 0;
+    isFunc[r][c] = 1;
+  };
+
+  // Finder patterns + separators
+  const drawFinder = (top, left) => {
+    for (let dr = -1; dr <= 7; dr += 1) {
+      for (let dc = -1; dc <= 7; dc += 1) {
+        const r = top + dr;
+        const c = left + dc;
+        if (r < 0 || r >= size || c < 0 || c >= size) continue;
+        const inside = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        const dark =
+          inside &&
+          (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+        setFunc(r, c, dark ? 1 : 0);
+      }
+    }
+  };
+  drawFinder(0, 0);
+  drawFinder(0, size - 7);
+  drawFinder(size - 7, 0);
+
+  // Alignment patterns
+  const centers = ALIGN_CENTERS[version] || [];
+  for (const cr of centers) {
+    for (const cc of centers) {
+      if (isFunc[cr][cc]) continue;
+      for (let dr = -2; dr <= 2; dr += 1) {
+        for (let dc = -2; dc <= 2; dc += 1) {
+          const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+          setFunc(cr + dr, cc + dc, dark ? 1 : 0);
+        }
+      }
+    }
+  }
+
+  // Timing patterns
+  for (let i = 8; i < size - 8; i += 1) {
+    if (!isFunc[6][i]) setFunc(6, i, i % 2 === 0 ? 1 : 0);
+    if (!isFunc[i][6]) setFunc(i, 6, i % 2 === 0 ? 1 : 0);
+  }
+
+  // Dark module
+  setFunc(size - 8, 8, 1);
+
+  // Reserve format info cells
+  for (let i = 0; i <= 8; i += 1) {
+    if (i !== 6) {
+      isFunc[8][i] = 1;
+      isFunc[i][8] = 1;
+    }
+  }
+  for (let i = size - 8; i < size; i += 1) {
+    isFunc[8][i] = 1;
+    isFunc[i][8] = 1;
+  }
+
+  // Version info (V7-V9)
+  if (version >= 7 && VERSION_INFO_BITS[version]) {
+    const vBits = VERSION_INFO_BITS[version];
+    for (let i = 0; i < 18; i += 1) {
+      const bit = (vBits >>> i) & 1;
+      const r = Math.floor(i / 3);
+      const c = size - 11 + (i % 3);
+      setFunc(r, c, bit);
+      setFunc(c, r, bit);
+    }
+  }
+
+  // Data placement (zigzag upward/downward)
+  let bitIdx = 0;
+  const totalBits = fullCw.length * 8;
+  let upward = true;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let step = 0; step < size; step += 1) {
+      const r = upward ? size - 1 - step : step;
+      for (let dx = 0; dx < 2; dx += 1) {
+        const c = right - dx;
+        if (isFunc[r][c]) continue;
+        let bit = 0;
+        if (bitIdx < totalBits) {
+          bit = (fullCw[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1;
+          bitIdx += 1;
+        }
+        base[r][c] = bit;
+      }
+    }
+    upward = !upward;
+  }
+
+  // Pick optimal mask (0..7)
+  let bestMask = 0;
+  let bestScore = Infinity;
+  let bestMat = null;
+
+  for (let m = 0; m < 8; m += 1) {
+    const cand = base.map((row) => new Uint8Array(row));
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        if (!isFunc[r][c] && maskBit(m, r, c)) {
+          cand[r][c] ^= 1;
+        }
+      }
+    }
+    writeFormatBits(cand, size, m);
+    const score = evaluatePenalty(cand, size);
+    if (score < bestScore) {
+      bestScore = score;
+      bestMask = m;
+      bestMat = cand;
+    }
+  }
+
+  return { version, size, mask: bestMask, modules: bestMat };
+}
+
+/**
+ * خروجی SVG استاندارد با حاشیه آرام ۴ ماژول (بدون هیچ inline style)
+ */
+function renderQrSvg(text, { label = 'کد QR رهگیری پستی', className = 'qr-svg' } = {}) {
+  const { size, modules } = encodeQrMatrix(text);
+  const quiet = 4;
+  const full = size + quiet * 2;
+  const cmds = [];
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (modules[r][c]) {
+        cmds.push(`M${c + quiet},${r + quiet}h1v1h-1z`);
+      }
+    }
+  }
+  return `<svg class="${esc(className)}" viewBox="0 0 ${full} ${full}" role="img" aria-label="${esc(label)}" shape-rendering="crispEdges"><rect width="${full}" height="${full}" fill="#ffffff"/><path d="${cmds.join('')}" fill="#111111"/></svg>`;
+}
+
+/**
+ * ساخت لینک رهگیری اداره پست برای سفارش/بارکد
+ */
+function buildTrackingQrPayload(order) {
+  const bc = String(order?.parcel?.barcode || order?.barcode || '').trim();
+  if (bc) return `https://tracking.post.ir/?id=${encodeURIComponent(bc)}`;
+  return `EL-ORDER-${order?.oc || order?.code || order?.id || ''}`;
+}
+
+/**
+ * دیالوگ قابل چاپ برچسب پستی + کد QR رهگیری برای یک سفارش
+ */
+function openShippingLabelQrModal(order) {
+  if (!order) return;
+  const barcode = String(order.parcel?.barcode || order.barcode || '').trim();
+  const payload = buildTrackingQrPayload(order);
+  const qrSvg = renderQrSvg(payload, { label: `کد QR رهگیری سفارش #${order.oc || order.code}` });
+
+  openDialog({
+    title: `🏷️ برچسب پستی و کد QR · سفارش #${faNumber(order.oc || order.code)}`,
+    html: `
+      <div class="stack">
+        <div class="toolbar justify-between no-print">
+          <span class="small muted">${barcode ? 'با اسکن کد QR مستقیماً صفحه رهگیری اداره پست باز می‌شود.' : 'بارکد پستی ثبت نشده؛ کد QR حاوی شناسه سفارش است.'}</span>
+          <button type="button" class="btn btn-primary btn-sm" id="qr-print-btn">🖨️ چاپ برچسب</button>
+        </div>
+        <article class="postal-label-card qr-label-card">
+          <div class="postal-label-head">
+            <strong>امپراطور چرم</strong>
+            <span class="mono small">#${faNumber(order.oc || order.code)}</span>
+          </div>
+          <div class="qr-label-grid">
+            <div class="stack gap-sm">
+              <div class="postal-label-sec">
+                <div><strong>گیرنده:</strong> ${esc(order.customerName || '—')}</div>
+                <div><strong>موبایل:</strong> <span class="ltr mono">${esc(order.displayPhone || order.phone || '—')}</span></div>
+                <div><strong>شهر:</strong> ${esc(order.city || 'نامشخص')}</div>
+                <div><strong>آدرس:</strong> ${esc(order.address || 'ثبت نشده')}</div>
+                ${order.postal_code ? `<div><strong>کدپستی:</strong> <span class="ltr mono">${esc(order.postal_code)}</span></div>` : ''}
+              </div>
+              <div class="postal-label-sec small">
+                <div><strong>محصول:</strong> ${esc(order.product || '—')} (${esc(order.color || '—')} / ${esc(order.size || '—')})</div>
+                <div><strong>تاریخ:</strong> ${displayJalali(order.parcel?.date || order.date)}</div>
+                ${barcode ? `<div><strong>بارکد پستی:</strong> <span class="ltr mono fw-bold">${esc(barcode)}</span></div>` : ''}
+              </div>
+            </div>
+            <div class="qr-box">
+              ${qrSvg}
+              <span class="small muted">${barcode ? 'اسکن رهگیری پست' : 'کد سفارش'}</span>
+            </div>
+          </div>
+          <div class="postal-label-foot">
+            <span>فرستنده: گالری امپراطور چرم</span>
+            <span>با تشکر از خرید شما 🌹</span>
+          </div>
+        </article>
+      </div>
+    `,
+    onMount(body) {
+      body.querySelector('#qr-print-btn')?.addEventListener('click', () => window.print());
+    },
+  });
+}
+
+__exports.encodeQrMatrix = encodeQrMatrix;
+__exports.renderQrSvg = renderQrSvg;
+__exports.buildTrackingQrPayload = buildTrackingQrPayload;
+__exports.openShippingLabelQrModal = openShippingLabelQrModal;
+});
+
+__define("./src/services/barcodeScanner.js", function(__require, __exports) {
+/**
+ * اسکنر بارکد و کد QR با دوربین مرورگر (BarcodeDetector API) + پشتیبان بارکدخوان USB و ورود دستی
+ *
+ * - بدون هیچ کتابخانه خارجی و کاملاً منطبق با CSP سخت‌گیرانه
+ * - در مرورگرهایی که BarcodeDetector یا دوربین پشتیبانی نمی‌شود، با پیام واضح حالت USB/دستی فعال می‌ماند
+ * - در پایان یا بستن دیالوگ، تمام ترک‌های دوربین فوراً آزاد می‌شوند
+ */
+
+const { esc } = __require("./src/core/security.js");
+const { toLatinDigits } = __require("./src/core/jalali.js");
+const { openDialog, showToast } = __require("./src/ui/feedback.js");
+
+function isBarcodeDetectorSupported() {
+  return (
+    typeof window !== 'undefined' &&
+    'BarcodeDetector' in window &&
+    Boolean(navigator?.mediaDevices?.getUserMedia)
+  );
+}
+
+/**
+ * استخراج هوشمند کد رهگیری ۲۴ رقمی یا کد سفارش از رشته اسکن‌شده (متن ساده یا لینک پست)
+ */
+function normalizeScannedCode(raw) {
+  const str = toLatinDigits(String(raw || '')).trim();
+  if (!str) return '';
+  // اگر لینک رهگیری پست اسکن شده باشد: https://tracking.post.ir/?id=9876...
+  const urlMatch = str.match(/[?&]id=(\d{16,28})/i);
+  if (urlMatch) return urlMatch[1];
+  // اگر بارکد ۲۴ رقمی درون متن باشد
+  const postMatch = str.match(/\d{24}/);
+  if (postMatch) return postMatch[0];
+  // اگر کد QR سفارش ما باشد: EL-ORDER-1042
+  const ordMatch = str.match(/^EL-ORDER-(.+)$/i);
+  if (ordMatch) return ordMatch[1].trim();
+  return str;
+}
+
+function openCameraBarcodeScannerModal({
+  title = '📷 اسکن بارکد / کد QR',
+  hint = 'دوربین را روبه‌روی بارکد ۲۴ رقمی پست یا کد QR بگیرید، یا با بارکدخوان USB اسکن کنید.',
+  onDetected,
+} = {}) {
+  const supported = isBarcodeDetectorSupported();
+  let stream = null;
+  let rafId = 0;
+  let stopped = false;
+
+  const stopCamera = () => {
+    stopped = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (stream) {
+      stream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      stream = null;
+    }
+  };
+
+  openDialog({
+    title,
+    html: `
+      <div class="stack">
+        <p class="small muted">${esc(hint)}</p>
+        ${
+          supported
+            ? `<div class="scanner-stage">
+                 <video id="scan-video" class="scanner-video" autoplay playsinline muted></video>
+                 <div class="small muted mt-1" id="scan-status">در حال فعال‌سازی دوربین پشت...</div>
+               </div>`
+            : `<div class="panel pad-sm">
+                 <strong class="small">ℹ️ اسکنر دوربین در این مرورگر در دسترس نیست</strong>
+                 <p class="small muted mt-1">مرورگر شما از <code>BarcodeDetector</code> یا دسترسی دوربین پشتیبانی نمی‌کند. می‌توانید بارکدخوان USB (حالت صفحه‌کلید) یا کادر زیر را مستقیماً استفاده کنید.</p>
+               </div>`
+        }
+        <form id="scan-manual-form" class="stack">
+          <div class="field">
+            <label for="scan-manual-in">اسکن با بارکدخوان USB یا ورود دستی کد</label>
+            <div class="toolbar">
+              <input class="input ltr mono flex-1" id="scan-manual-in" autocomplete="off" placeholder="بارکد ۲۴ رقمی، لینک رهگیری یا کد سفارش..." autofocus />
+              <button type="submit" class="btn btn-primary btn-sm">✓ تأیید کد</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    `,
+    onMount(body, close) {
+      const dialogEl = body.closest('dialog');
+      const statusEl = body.querySelector('#scan-status');
+      const videoEl = body.querySelector('#scan-video');
+      const manualInput = body.querySelector('#scan-manual-in');
+
+      const finishWith = (rawVal) => {
+        const cleaned = normalizeScannedCode(rawVal);
+        if (!cleaned) {
+          showToast('کد معتبری وارد یا اسکن نشد.', 'warn');
+          return;
+        }
+        stopCamera();
+        close();
+        onDetected?.(cleaned, rawVal);
+      };
+
+      dialogEl?.addEventListener('close', stopCamera, { once: true });
+
+      body.querySelector('#scan-manual-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        finishWith(manualInput?.value || '');
+      });
+
+      if (manualInput) {
+        setTimeout(() => manualInput.focus(), 60);
+      }
+
+      if (supported && videoEl) {
+        (async () => {
+          try {
+            let detector;
+            try {
+              detector = new window.BarcodeDetector({
+                formats: ['code_128', 'ean_13', 'qr_code', 'code_39', 'itf'],
+              });
+            } catch {
+              detector = new window.BarcodeDetector();
+            }
+
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'environment' } },
+              audio: false,
+            });
+            if (stopped) {
+              stopCamera();
+              return;
+            }
+            videoEl.srcObject = stream;
+            await videoEl.play();
+            if (statusEl) statusEl.textContent = 'دوربین فعال است — بارکد یا QR را در کادر قرار دهید...';
+
+            let lastCheck = 0;
+            const tick = async (ts) => {
+              if (stopped) return;
+              if (ts - lastCheck >= 160 && videoEl.readyState >= 2) {
+                lastCheck = ts;
+                try {
+                  const codes = await detector.detect(videoEl);
+                  if (!stopped && codes && codes.length > 0) {
+                    const rawValue = codes[0].rawValue || '';
+                    if (rawValue) {
+                      finishWith(rawValue);
+                      return;
+                    }
+                  }
+                } catch {
+                  // خطای موقت فریم را نادیده بگیر
+                }
+              }
+              if (!stopped) rafId = requestAnimationFrame(tick);
+            };
+            rafId = requestAnimationFrame(tick);
+          } catch (err) {
+            if (statusEl) {
+              statusEl.textContent = `دسترسی دوربین برقرار نشد (${err?.message || 'عدم مجوز'}). از کادر بارکدخوان USB یا ورود دستی استفاده کنید.`;
+            }
+          }
+        })();
+      }
+    },
+  });
+}
+
+__exports.isBarcodeDetectorSupported = isBarcodeDetectorSupported;
+__exports.normalizeScannedCode = normalizeScannedCode;
+__exports.openCameraBarcodeScannerModal = openCameraBarcodeScannerModal;
 });
 
 __define("./src/services/xlsxService.js", function(__require, __exports) {

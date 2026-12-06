@@ -33,6 +33,7 @@ let searchTimer = null;
 const SEGMENT_CHIPS = [
   { key: 'all', label: 'همه' },
   { key: 'buyer', label: 'خریدار' },
+  { key: 'dormant', label: '🕰️ خریدار قدیمی (مدتی نیامده)' },
   { key: 'Gold', label: 'Gold' },
   { key: 'Pro', label: 'Pro' },
   { key: 'VIP', label: 'VIP' },
@@ -90,6 +91,7 @@ function matchesSearch(p, rawQuery) {
 function matchesSegment(p, seg) {
   if (seg === 'all') return !p.isPhoneOnlyLead;
   if (seg === 'buyer') return p.isBuyer;
+  if (seg === 'dormant') return Boolean(p.isDormantBuyer);
   if (seg === 'Gold' || seg === 'Pro' || seg === 'VIP') return p.isBuyer && p.tier === seg;
   return p.tags.some((t) => t.key === seg);
 }
@@ -152,7 +154,7 @@ function renderCustomersView(root, ctx) {
 
   let bodyHtml = '';
   let callStatsReport = null;
-  if (ui.subTab === 'list') bodyHtml = renderListTab(allProfiles, canEdit, canExportCsv);
+  if (ui.subTab === 'list') bodyHtml = renderListTab(allProfiles, canEdit, canExportCsv, state);
   else if (ui.subTab === 'birthdays') bodyHtml = renderBirthdaysTab(allProfiles);
   else if (ui.subTab === 'club') bodyHtml = renderClubTab(allProfiles);
   else if (ui.subTab === 'sales') bodyHtml = renderSalesTab(allProfiles);
@@ -197,7 +199,8 @@ function renderCustomersView(root, ctx) {
   bindSubTabEvents(root, ctx, allProfiles, callStatsReport);
 }
 
-function renderListTab(allProfiles, canEdit, canExportCsv) {
+function renderListTab(allProfiles, canEdit, canExportCsv, state) {
+  const inactiveDays = Math.max(7, Math.min(730, Number(state?.settings?.inactiveDays) || 60));
   const filtered = allProfiles
     .filter((p) => matchesSegment(p, ui.segment))
     .filter((p) => matchesSearch(p, ui.query))
@@ -227,6 +230,8 @@ function renderListTab(allProfiles, canEdit, canExportCsv) {
           </p>
         </div>
         <div class="toolbar">
+          ${ui.segment === 'dormant' ? `<label class="small toolbar">آستانه عدم خرید (روز): <input type="number" class="input ltr w-short" id="cus-inactive-days" min="7" max="730" value="${inactiveDays}" /></label>` : ''}
+          ${ui.segment === 'dormant' && filtered.length ? '<button type="button" class="btn btn-gold btn-sm" id="cus-bulk-dormant">💬 پیام به این دسته</button>' : ''}
           ${ui.segment === 'churn' && filtered.length ? '<button type="button" class="btn btn-gold btn-sm" id="cus-remind-churn">⏰ یادآوری فردا برای همه</button>' : ''}
           ${canEdit ? '<button type="button" class="btn btn-primary btn-sm" id="cus-add-contact">＋ مخاطب جدید</button>' : ''}
           ${canExportCsv ? '<button type="button" class="btn btn-sm" id="cus-export-csv">⬇️ خروجی CSV</button>' : ''}
@@ -288,7 +293,13 @@ function renderListTab(allProfiles, canEdit, canExportCsv) {
                       .join('')}
                     <span class="small muted">${faNumber(p.orderCount)} سفارش · ${formatToman(p.netSales)}</span>
                   </div>
-                  ${p.lastOrderDate ? `<div class="small muted">آخرین خرید: ${displayJalali(p.lastOrderDate)}</div>` : ''}
+                  ${
+                    p.isDormantBuyer
+                      ? `<div class="small warn-text">🕰️ ${faNumber(p.orderCount)} بار خرید کرده، ${faNumber(p.daysSinceLastOrder)} روز است نیامده</div>`
+                      : p.lastOrderDate
+                        ? `<div class="small muted">آخرین خرید: ${displayJalali(p.lastOrderDate)}</div>`
+                        : ''
+                  }
                 </article>`
                 )
                 .join('')}
@@ -615,6 +626,18 @@ function bindSubTabEvents(root, ctx, allProfiles, callStatsReport) {
       }
     });
     showToast(`برای ${faNumber(added)} مشتری در خطر ریزش، یادآوری فردا ثبت شد.`, 'ok');
+  });
+
+  root.querySelector('#cus-inactive-days')?.addEventListener('change', (e) => {
+    const val = Math.max(7, Math.min(730, Math.round(Number(e.target.value) || 60)));
+    ctx.store.update((s) => {
+      s.settings = { ...(s.settings || {}), inactiveDays: val };
+    }, `تغییر آستانه خریدار قدیمی به ${val} روز`);
+    showToast(`آستانه «خریدار قدیمی که مدتی نیامده» روی ${faNumber(val)} روز تنظیم شد.`, 'ok');
+  });
+
+  root.querySelector('#cus-bulk-dormant')?.addEventListener('click', () => {
+    ctx.actions.openBulkMessaging?.('dormant');
   });
 
   root.querySelector('#cus-add-contact')?.addEventListener('click', () => openNewContactModal(ctx));

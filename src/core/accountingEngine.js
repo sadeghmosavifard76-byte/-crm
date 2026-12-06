@@ -35,17 +35,18 @@ const PAYMENT_METHOD_KEYS = Object.freeze([
 const INSTALLMENT_PLATFORMS = Object.freeze(['snap', 'digi', 'torob']);
 
 const EXPENSE_CATEGORIES = Object.freeze([
-  { key: 'ads', label: 'تبلیغات و بازاریابی', icon: '📣' },
+  { key: 'pack', label: 'بسته‌بندی', icon: '📦' },
+  { key: 'gift', label: 'هدیه', icon: '🎁' },
+  { key: 'transport', label: 'حمل و پیک', icon: '🚚' },
+  { key: 'ads', label: 'تبلیغ و بازاریابی', icon: '📣' },
   { key: 'pay', label: 'حقوق و دستمزد پرسنل', icon: '👥' },
   { key: 'rent', label: 'اجاره و قبوض', icon: '🏢' },
-  { key: 'pack', label: 'بسته‌بندی و ارسال کلی', icon: '📦' },
   { key: 'internet', label: 'اینترنت، نرم‌افزار و سرور', icon: '🌐' },
   { key: 'photo', label: 'عکاسی، مدل و تولید محتوا', icon: '📸' },
   { key: 'bankfee', label: 'کارمزد بانکی و شاپرک', icon: '🏦' },
   { key: 'repair', label: 'تعمیرات و نگهداری', icon: '🛠️' },
-  { key: 'transport', label: 'حمل‌ونقل و پیک شهری', icon: '🚚' },
   { key: 'consulting', label: 'حسابداری، حقوقی و مشاوره', icon: '⚖️' },
-  { key: 'oth', label: 'سایر هزینه‌ها', icon: '🧾' },
+  { key: 'oth', label: 'سایر', icon: '🧾' },
 ]);
 
 const RETURN_REASONS = Object.freeze([
@@ -932,6 +933,11 @@ const Calc = Object.freeze({
       forecastProfit = Money.roundMoney((ordersProfit / todayP.d) * monthTotalDays) - fixedCosts;
     }
 
+    const confirmedOrderCount = rows.filter((r) => !r.cancelled && !r.depositOnly && !r.missingBuy).length;
+    const avgConfirmedProfit = confirmedOrderCount > 0 ? Money.roundMoney(confirmedProfit / confirmedOrderCount) : 0;
+    const sellerCommissions = Calc.calculateSellerCommissions(rows, accData.settings);
+    const sellerCommissionTotal = sellerCommissions.reduce((a, c) => a + c.commission, 0);
+
     return {
       startIso,
       endIso,
@@ -939,10 +945,13 @@ const Calc = Object.freeze({
       autoApproxBp,
       rows,
       orderCount: rows.filter((r) => !r.cancelled && !r.depositOnly).length,
+      confirmedOrderCount,
+      avgConfirmedProfit,
       grossSales,
       totalReturns,
       netSales,
       totalCommission,
+      sellerCommissionTotal,
       totalBuy,
       totalShipPack,
       totalOtherOrderCosts,
@@ -965,10 +974,47 @@ const Calc = Object.freeze({
       customerCostsTotal: cxCosts.total,
       customerCostsByPhone: cxCosts.byCustomer,
       finalProfit,
+      finalProfitAfterSellerCommission: finalProfit - sellerCommissionTotal,
       marginBp,
       breakEvenSales,
       forecastSales,
       forecastProfit,
+    };
+  },
+
+  /**
+   * تابع خالص محاسبه سود خالص ماهانه بعد از هزینه‌های متفرقه (فاز ۲):
+   * سود خالص ماه = Σ(فروش − قیمت خرید − مرجوعی − هزینه‌های مستقیم سفارش) − Σ(هزینه‌های متفرقه همان ماه) [− پورسانت فروشندگان در صورت فعال‌بودن]
+   */
+  calculateMonthlyNetProfit({ orders, accData, omMap, cxMap, month, deductSellerCommission = false }) {
+    const summary = Calc.calculatePeriodSummary({
+      orders,
+      accData,
+      omMap,
+      cxMap,
+      filters: { month },
+    });
+    const sellerCommission = summary.sellerCommissionTotal || 0;
+    const monthlyNetProfit = deductSellerCommission
+      ? summary.finalProfit - sellerCommission
+      : summary.finalProfit;
+    return {
+      month: summary.month,
+      grossSales: summary.grossSales,
+      totalReturns: summary.totalReturns,
+      netSales: summary.netSales,
+      totalBuy: summary.totalBuy,
+      ordersProfit: summary.ordersProfit,
+      confirmedOrderCount: summary.confirmedOrderCount,
+      missingBuyCount: summary.missingBuyCount,
+      avgConfirmedProfit: summary.avgConfirmedProfit,
+      expensesTotal: summary.expensesTotal,
+      customerCostsTotal: summary.customerCostsTotal,
+      sellerCommission,
+      deductSellerCommission: Boolean(deductSellerCommission),
+      netProfit: monthlyNetProfit,
+      marginBp: summary.netSales > 0 ? Math.round((monthlyNetProfit / summary.netSales) * 10000) : 0,
+      isApproximate: true,
     };
   },
 
@@ -1190,14 +1236,17 @@ const Reports = Object.freeze({
       if (r.cancelled || r.depositOnly) continue;
       const k = keyFn(r) || 'نامشخص';
       if (!map.has(k)) {
-        map.set(k, { label: k, orders: 0, sales: 0, profit: 0, returns: 0, returnCount: 0 });
+        map.set(k, { label: k, orders: 0, sales: 0, buyCost: 0, totalCosts: 0, profit: 0, returns: 0, returnCount: 0, rows: [] });
       }
       const g = map.get(k);
       g.orders += 1;
       g.sales += r.netSales;
+      g.buyCost += r.buy;
+      g.totalCosts += r.totalCosts;
       g.profit += r.profit;
       g.returns += Math.max(0, r.returnAmount);
       if (r.om?.type === 'return' || r.om?.type === 'exchange') g.returnCount += 1;
+      g.rows.push(r);
     }
     return Array.from(map.values())
       .map((g) => ({
@@ -1208,16 +1257,22 @@ const Reports = Object.freeze({
       .sort((a, b) => b.profit - a.profit);
   },
 
-  computeMonthlyTrend(orders, accData, omMap, cxMap, anchorYm, monthsCount = 6) {
+  computeMonthlyTrend(orders, accData, omMap, cxMap, anchorYm, monthsCount = 12, { deductSellerCommission = false } = {}) {
     const series = [];
     for (let i = monthsCount - 1; i >= 0; i -= 1) {
       const ym = Dates.shiftYM(anchorYm, -i);
       const s = Calc.calculatePeriodSummary({ orders, accData, omMap, cxMap, filters: { month: ym } });
+      const profitVal = deductSellerCommission ? s.finalProfit - (s.sellerCommissionTotal || 0) : s.finalProfit;
       series.push({
         ym,
+        orders: s.orderCount,
         sales: s.netSales,
-        profit: s.finalProfit,
+        buyCost: s.totalBuy,
+        ordersProfit: s.ordersProfit,
+        profit: profitVal,
         expenses: s.expensesTotal + s.customerCostsTotal,
+        commission: s.sellerCommissionTotal || 0,
+        marginBp: s.netSales > 0 ? Math.round((profitVal / s.netSales) * 10000) : 0,
       });
     }
     return series;
@@ -1440,6 +1495,14 @@ const Reports = Object.freeze({
     }));
   },
 
+  getCustomerLinkedExpenses(accData, phone) {
+    const canon = toCanonicalPhone(phone);
+    if (!canon) return [];
+    return (accData?.expenses || [])
+      .filter((e) => !e.deletedAt && toCanonicalPhone(e.customerPhone) === canon)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  },
+
   computeCustomerLtv(orders, accData, omMap, cxMap) {
     const activeOrders = (orders || []).filter((o) => !o.archived);
     const autoBp = Calc.computeAutoApproxBuyBp(activeOrders, accData.orderFin, omMap);
@@ -1471,8 +1534,16 @@ const Reports = Object.freeze({
     for (const [phone, cx] of Object.entries(cxMap || {})) {
       const totalCx = (cx.expenses || []).reduce((acc, x) => acc + Money.roundMoney(x.amount), 0);
       if (map.has(phone)) {
-        map.get(phone).cxCosts = totalCx;
+        map.get(phone).cxCosts += totalCx;
         if (cx.name) map.get(phone).name = cx.name;
+      }
+    }
+
+    for (const e of (accData?.expenses || [])) {
+      if (e.deletedAt || !e.customerPhone) continue;
+      const canon = toCanonicalPhone(e.customerPhone);
+      if (canon && map.has(canon)) {
+        map.get(canon).cxCosts += Money.roundMoney(e.amount);
       }
     }
 
@@ -1937,12 +2008,23 @@ class AccountingRepository {
       throw new ConflictError('این هزینه همزمان در جای دیگری تغییر کرده است.');
     }
 
+    const catKey = EXPENSE_CATEGORIES.some((c) => c.key === (input.category || input.type))
+      ? input.category || input.type
+      : 'oth';
+    const titleClean = cleanText(input.title || input.note, 220);
+    const linkedPhone = input.customerPhone ? toCanonicalPhone(input.customerPhone) : '';
+    const linkedOrderId = cleanText(input.orderId || '', 60);
+
     const record = {
       id: prev?.id || newUuid(),
-      type: EXPENSE_CATEGORIES.some((c) => c.key === input.type) ? input.type : 'oth',
+      type: catKey,
+      category: catKey,
+      title: titleClean,
       amount: amtCheck.value,
       date: parsedDate.iso,
-      note: cleanText(input.note, 220),
+      note: titleClean,
+      customerPhone: linkedPhone,
+      orderId: linkedOrderId,
       payMethod: Validator.normalizePayMethod(input.payMethod || 'cash'),
       accountId: cleanText(input.accountId || 'acc_bank_main', 60),
       receiptImg: imgCheck.value,
