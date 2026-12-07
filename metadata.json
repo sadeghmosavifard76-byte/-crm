@@ -1,6 +1,6 @@
 {
   "name": "امپراطور چرم",
   "description": "سامانه استاندارد مدیریت سفارش، بسته‌بندی، کد رهگیری پست، باشگاه مشتریان، CRM و حسابداری امپراطور چرم",
-  "requestFramePermissions": ["camera"],
-  "majorCapabilities": []
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

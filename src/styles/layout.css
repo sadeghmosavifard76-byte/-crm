@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Application Shell Layout (Responsive Desktop & Mobile)
+   Application Shell Layout — Clean Topbar, Underlined Navigation & Responsive Dock
    ========================================================================== */
 
 .app-shell {
@@ -16,10 +16,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-5);
+  gap: var(--space-4);
+  padding: 10px var(--space-6);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
 }
 
@@ -31,11 +31,12 @@
 }
 
 .brand-badge {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #27180e, #7c3f1d);
-  color: #f4cf86;
+  background: linear-gradient(140deg, #1d110a 0%, #6b2d0e 65%, #9a471b 100%);
+  color: #f6d58f;
+  border: 1px solid rgba(229, 182, 87, 0.35);
   display: grid;
   place-items: center;
   flex: none;
@@ -43,13 +44,14 @@
 }
 
 .brand-copy h1 {
-  font-size: 1.05rem;
+  font-size: 1.04rem;
   font-weight: 800;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .brand-sub {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   color: var(--ink-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -61,17 +63,18 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
-/* Primary Horizontal Navigation */
+/* Primary Horizontal Navigation — Clean Editorial Tab Bar (No Floating Pill Clutter) */
 .primary-nav {
   position: sticky;
-  top: 67px;
+  top: 61px;
   z-index: var(--z-nav);
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-5);
+  align-items: stretch;
+  gap: 4px;
+  padding: 0 var(--space-6);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
@@ -83,19 +86,22 @@
 }
 
 .nav-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 14px;
-  min-height: 40px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  gap: 7px;
+  padding: 12px 14px;
+  min-height: 46px;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 0.87rem;
-  font-weight: 600;
+  font-size: 0.86rem;
+  font-weight: 700;
   white-space: nowrap;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  flex-shrink: 0;
+  transition: color 0.16s var(--ease-out), background 0.16s var(--ease-out), border-color 0.16s var(--ease-out);
 }
 
 .nav-item:hover {
@@ -104,19 +110,17 @@
 }
 
 .nav-item.active {
-  background: var(--brand);
-  color: #fffdf9;
-}
-
-.nav-item.active .nav-count {
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
+  color: var(--brand);
+  border-bottom-color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 36%, transparent);
 }
 
 .nav-count {
-  font-size: 0.73rem;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 6px;
   background: var(--bg-subtle);
   color: var(--ink-secondary);
 }
@@ -131,13 +135,18 @@
   color: var(--bad);
 }
 
+.nav-count.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
 /* Main Content */
 .main-content {
   flex: 1;
   width: 100%;
-  max-width: 1320px;
+  max-width: 1380px;
   margin: 0 auto;
-  padding: var(--space-5);
+  padding: var(--space-6);
 }
 
 .view-container {
@@ -149,7 +158,7 @@
 /* Footer */
 .app-footer {
   margin-top: auto;
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--border);
   background: var(--surface);
   display: flex;
@@ -161,6 +170,11 @@
   flex-wrap: wrap;
 }
 
+.footer-role-text {
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
 /* Mobile Bottom Nav */
 .bottom-nav {
   display: none;
@@ -168,7 +182,7 @@
 
 /* Dialog */
 .app-dialog {
-  width: min(680px, calc(100vw - 24px));
+  width: min(740px, calc(100vw - 24px));
   max-height: 90dvh;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -180,8 +194,8 @@
 }
 
 .app-dialog::backdrop {
-  background: rgba(20, 12, 6, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(18, 11, 7, 0.62);
+  backdrop-filter: blur(5px);
 }
 
 .dialog-header {
@@ -195,7 +209,7 @@
 }
 
 .dialog-header h2 {
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 800;
 }
 
@@ -213,7 +227,7 @@
   margin-bottom: var(--space-4);
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
   background: var(--warn-soft);
   color: var(--ink);
   display: flex;
@@ -221,7 +235,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .urgent-banner[hidden] {
@@ -231,7 +245,7 @@
 /* Floating Quick Dial */
 .quick-dial-wrap {
   position: fixed;
-  left: 20px;
+  left: 22px;
   bottom: 24px;
   z-index: var(--z-fab);
   display: flex;
@@ -242,7 +256,7 @@
 
 .quick-dial-wrap.quick-dial-right {
   left: auto;
-  right: 20px;
+  right: 22px;
   align-items: flex-end;
 }
 
@@ -251,32 +265,32 @@
 }
 
 .quick-dial-fab {
-  width: 54px;
-  height: 54px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: none;
+  border: 1px solid rgba(229, 182, 87, 0.45);
   background: linear-gradient(135deg, var(--brand), var(--brand-strong));
   color: #fffdf9;
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   font-weight: 700;
   box-shadow: var(--shadow-md);
-  transition: transform 0.2s ease;
+  transition: transform 0.16s var(--ease-out);
 }
 
 .quick-dial-fab:hover {
-  transform: scale(1.05);
+  transform: scale(1.06);
 }
 
 .quick-dial-menu {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   background: var(--surface-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 8px;
   box-shadow: var(--shadow-lg);
-  min-width: 185px;
+  min-width: 210px;
 }
 
 .quick-dial-menu[hidden] {
@@ -289,8 +303,9 @@
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 600;
+  transition: background 0.14s var(--ease-out), color 0.14s var(--ease-out);
 }
 
 .dial-action:hover {
@@ -315,10 +330,10 @@
   color: var(--bg);
   padding: 11px 16px;
   border-radius: var(--radius-sm);
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 600;
   box-shadow: var(--shadow-md);
-  max-width: min(360px, calc(100vw - 40px));
+  max-width: min(380px, calc(100vw - 40px));
 }
 
 .toast.ok { background: var(--ok); color: #fff; }
@@ -328,7 +343,7 @@
 /* Responsive Breakpoints */
 @media (max-width: 780px) {
   .topbar {
-    padding: var(--space-3);
+    padding: 8px 12px;
   }
   .brand-sub, #btn-quick-new-order {
     display: none;
@@ -338,10 +353,10 @@
   }
   .main-content {
     padding: var(--space-3);
-    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   }
   .app-footer {
-    padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    padding: var(--space-4) var(--space-3) calc(90px + env(safe-area-inset-bottom, 0px));
   }
   .bottom-nav {
     position: fixed;
@@ -350,9 +365,10 @@
     z-index: var(--z-header);
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(14px);
     border-top: 1px solid var(--border);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px));
   }
   .bnav-item {
     display: flex;
@@ -360,12 +376,13 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-height: 48px;
+    min-height: 46px;
     border: none;
     background: transparent;
     color: var(--ink-muted);
     font-size: 1.05rem;
     border-radius: var(--radius-xs);
+    transition: color 0.14s var(--ease-out), background 0.14s var(--ease-out);
   }
   .bnav-item small {
     font-size: 0.7rem;
@@ -384,4 +401,3 @@
     right: 14px;
   }
 }
-

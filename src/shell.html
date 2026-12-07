@@ -109,6 +109,11 @@
         <span>CRM و تماس‌ها</span>
         <span class="nav-count bad" id="nav-count-crm" hidden>۰</span>
       </button>
+      <button type="button" class="nav-item" data-route="aibot">
+        <span class="nav-ic" aria-hidden="true">🤖</span>
+        <span>دستیار هوشمند</span>
+        <span class="nav-count ok" id="nav-count-aibot">۱۰۰</span>
+      </button>
       <button type="button" class="nav-item" data-route="analytics">
         <span class="nav-ic" aria-hidden="true">📊</span>
         <span>نمای کلی و تحلیل</span>
@@ -137,8 +142,8 @@
       <button type="button" class="bnav-item" data-route="orders">
         <span>🛍️</span><small>سفارش‌ها</small>
       </button>
-      <button type="button" class="bnav-item" data-route="packing">
-        <span>📦</span><small>ارسال</small>
+      <button type="button" class="bnav-item" data-route="aibot">
+        <span>🤖</span><small>هوشمند</small>
       </button>
       <button type="button" class="bnav-item" data-route="crm">
         <span>☎️</span><small>CRM</small>
@@ -150,8 +155,8 @@
 
     <!-- Footer -->
     <footer class="app-footer">
-      <span>امپراطور چرم · معماری ماژولار استاندارد (آماده برای GitHub Pages و سرور داخلی)</span>
-      <span id="footer-role-pill" class="pill pill-muted">نقش: مدیر کل</span>
+      <span>امپراطور چرم · سامانه مدیریت سفارش، CRM، حسابداری و دستیار هوشمند صوتی</span>
+      <span id="footer-role-pill" class="footer-role-text">نقش: مدیر کل</span>
     </footer>
   </div>
 
@@ -168,6 +173,7 @@
   <div class="quick-dial-wrap" id="quick-dial-wrap">
     <div class="quick-dial-menu" id="quick-dial-menu" hidden>
       <button type="button" class="dial-action" data-dial="new-order">＋ ثبت سفارش</button>
+      <button type="button" class="dial-action" data-dial="ai-bot">🤖 دستیار هوشمند و چت صوتی</button>
       <button type="button" class="dial-action" data-dial="import-excel">📥 ورود اکسل سفارش</button>
       <button type="button" class="dial-action" data-dial="new-call">☎️ ثبت تماس CRM</button>
       <button type="button" class="dial-action" data-dial="import-receipt">📄 ورود رسید پست</button>

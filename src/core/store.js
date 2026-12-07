@@ -13,7 +13,7 @@ import { toJalaliISO, normalizePhone, jalaliToGregorian, toLatinDigits } from '.
 import { APP_CONFIG } from '../../config/app.config.js';
 
 const STORAGE_KEY = 'emperor_leather_state_v4';
-const CURRENT_SCHEMA_VERSION = 6;
+const CURRENT_SCHEMA_VERSION = 7;
 const BACKUP_DB_NAME = 'EmperorLeatherBackupsV4';
 const BACKUP_STORE_NAME = 'snapshots';
 
@@ -79,6 +79,204 @@ function createDefaultTemplates() {
       body: 'سلام {نام} عزیز 🏅\nجایگاه فعلی شما در باشگاه مشتریان امپراطور چرم:\nسطح: {سطح}\nامتیاز کل: {امتیاز}\nوضعیت ارتقا: {فاصله}\nاز همراهی شما سپاسگزاریم 🌹',
     },
   ];
+}
+
+function createDefaultAiCatalog() {
+  return [
+    {
+      id: 'cat_derby_01',
+      name: 'کفش دربی چرم گاوی تمام‌دانه',
+      category: 'کفش مردانه',
+      leatherType: 'چرم گاوی تمام‌دانه',
+      colors: ['قهوه‌ای شکلاتی', 'مشکی', 'عسلی'],
+      sizes: ['40', '41', '42', '43', '44', '45'],
+      price: 4850000,
+      occasion: 'رسمی، اداری و مجلسی',
+      description: 'زیره طبی TPU ضدلغزش، آستر تمام‌چرم بزی تنفس‌پذیر و دوخت ظریف دست‌دوز.',
+      inStock: true,
+    },
+    {
+      id: 'cat_bag_02',
+      name: 'کیف دوشی چرم فلوتر عسلی',
+      category: 'کیف زنانه',
+      leatherType: 'چرم گاوی فلوتر ضدخش',
+      colors: ['عسلی', 'شتری', 'مشکی', 'زرشکی'],
+      sizes: ['تک‌سایز کیف'],
+      price: 3900000,
+      occasion: 'روزمره، اسمارت‌کژوال و هدیه',
+      description: 'بند قابل تنظیم، یراق‌آلات برنجی رنگ‌ثابت و جای اختصاصی گوشی و کیف پول.',
+      inStock: true,
+    },
+    {
+      id: 'cat_boot_03',
+      name: 'نیم‌بوت چرم هورس واکسی زیره ویبرام',
+      category: 'کفش مردانه',
+      leatherType: 'چرم گاوی هورس واکسی',
+      colors: ['مشکی', 'قهوه‌ای شکلاتی', 'عسلی'],
+      sizes: ['40', '41', '42', '43', '44'],
+      price: 6200000,
+      occasion: 'پاییز و زمستان، کژوال و سفر',
+      description: 'مقاوم در برابر رطوبت و خط‌وخش، زیره آج‌دار ویبرام با عایق سرما.',
+      inStock: true,
+    },
+    {
+      id: 'cat_office_04',
+      name: 'کیف اداری و لپ‌تاپ چرم ناپا',
+      category: 'کیف مردانه',
+      leatherType: 'چرم گاوی ناپا',
+      colors: ['مشکی', 'قهوه‌ای شکلاتی', 'سرمه‌ای'],
+      sizes: ['مناسب لپ‌تاپ ۱۵ اینچ'],
+      price: 5750000,
+      occasion: 'رسمی، جلسات کاری و هدیه مدیریتی',
+      description: 'محفظه ضربه‌گیر لپ‌تاپ، بند دوشی چرمی و قفل رمزدار فلزی.',
+      inStock: true,
+    },
+    {
+      id: 'cat_loafer_05',
+      name: 'لوفر چرم بزی راحت‌پا',
+      category: 'کفش زنانه',
+      leatherType: 'چرم بزی نرم',
+      colors: ['مشکی', 'عسلی', 'زرشکی', 'سرمه‌ای'],
+      sizes: ['37', '38', '39', '40', '41'],
+      price: 3450000,
+      occasion: 'استفاده طولانی روزمره و اداری',
+      description: 'بسیار سبک و انعطاف‌پذیر، کفی مموری‌فوم با روکش چرم طبیعی.',
+      inStock: true,
+    },
+    {
+      id: 'cat_set_06',
+      name: 'ست کادویی کیف پول و کمربند چرم گاوی',
+      category: 'ست و اکسسوری',
+      leatherType: 'چرم گاوی دست‌دوز',
+      colors: ['قهوه‌ای شکلاتی', 'مشکی', 'عسلی'],
+      sizes: ['تک‌سایز'],
+      price: 2950000,
+      occasion: 'هدیه تولد، روز مرد و ست کردن با کفش',
+      description: 'ارسال همراه با جعبه چوبی لوکس امپراطور چرم و ضمانت اصالت چرم.',
+      inStock: true,
+    },
+  ];
+}
+
+function createDefaultGlassButtons() {
+  return [
+    {
+      id: 'gbtn_adv_shoe',
+      label: 'مشاوره خرید کفش چرمی',
+      icon: '👞',
+      row: 1,
+      actionType: 'ai_prompt',
+      payload: 'می‌خواهم یک کفش چرم طبیعی باکیفیت بخرم؛ لطفاً بر اساس سبک رسمی یا روزمره راهنمایی کن و مدل پیشنهاد بده.',
+      style: 'glass-gold',
+      enabled: true,
+    },
+    {
+      id: 'gbtn_adv_bag',
+      label: 'مشاوره کیف و ست رنگ',
+      icon: '👜',
+      row: 1,
+      actionType: 'ai_prompt',
+      payload: 'دنبال یک کیف چرم طبیعی شیک هستم که راحت با کفش و استایل روزمره ست شود؛ چه مدل و رنگی پیشنهاد می‌دهی؟',
+      style: 'glass-brand',
+      enabled: true,
+    },
+    {
+      id: 'gbtn_size',
+      label: 'راهنمای دقیق سایز پا',
+      icon: '📏',
+      row: 2,
+      actionType: 'ai_prompt',
+      payload: 'لطفاً راهنمای انتخاب سایز دقیق کفش چرم طبیعی بر اساس طول کف پا به سانتی‌متر و شرایط تعویض سایز را بگو.',
+      style: 'glass-neutral',
+      enabled: true,
+    },
+    {
+      id: 'gbtn_track',
+      label: 'پیگیری سفارش و بارکد',
+      icon: '📮',
+      row: 2,
+      actionType: 'order_track',
+      payload: 'لطفاً وضعیت آخرین سفارش و کد رهگیری پستی من را بررسی کن.',
+      style: 'glass-ok',
+      enabled: true,
+    },
+    {
+      id: 'gbtn_care',
+      label: 'نگهداری و واکس چرم',
+      icon: '🧴',
+      row: 3,
+      actionType: 'static_reply',
+      payload: 'برای ماندگاری چندساله چرم طبیعی، هر ۲ تا ۳ هفته با دستمال نرم گردگیری کنید، از واکس بی‌رنگ یا کرم تغذیه چرم استفاده کنید و کفش را دور از حرارت مستقیم و با قالب نگه‌دارید.',
+      style: 'glass-neutral',
+      enabled: true,
+    },
+    {
+      id: 'gbtn_post',
+      label: 'سامانه رهگیری پست',
+      icon: '🔗',
+      row: 3,
+      actionType: 'url',
+      payload: 'https://tracking.post.ir',
+      style: 'glass-neutral',
+      enabled: true,
+    },
+  ];
+}
+
+function createDefaultAiBotState() {
+  const today = toJalaliISO();
+  return {
+    enabled: true,
+    storeName: 'امپراطور چرم',
+    tone: 'friendly',
+    customGreeting: 'سلام و خوش آمدید به امپراطور چرم! من مشاور هوشمند خرید کیف و کفش چرم طبیعی هستم. می‌توانید بنویسید، پیام صوتی بفرستید یا یکی از دکمه‌های شیشه‌ای زیر را انتخاب کنید.',
+    quotaExceededMessage: 'سهمیه پاسخ‌گویی هوشمند امروز تکمیل شده است. پیام شما با اولویت برای کارشناس فروش ثبت شد و به‌زودی پاسخ می‌دهیم.',
+    modules: {
+      bagShoeAdvisor: true,
+      smartRecommendations: true,
+      sizeGuide: true,
+      careGuide: true,
+      orderTracking: true,
+      supportAutoReply: true,
+      showQuotaToCustomer: true,
+      glassButtonsEnabled: true,
+      customerVoiceInput: true,
+      voiceReplyEnabled: true,
+      voiceAutoPlay: false,
+    },
+    voice: {
+      voiceName: 'Kore',
+    },
+    quota: {
+      dailyLimit: 100,
+      perCustomerDailyLimit: 15,
+      date: today,
+      usedToday: 0,
+      byCustomer: {},
+    },
+    glassButtons: createDefaultGlassButtons(),
+    catalog: createDefaultAiCatalog(),
+    trainingNotes: [
+      {
+        id: 'trn_default_1',
+        title: 'ضمانت ۷ روزه تعویض سایز',
+        category: 'قوانین تعویض',
+        content: 'همه کفش‌ها و کیف‌های امپراطور چرم تا ۷ روز پس از تحویل در صورت استفاده‌نشدن در فضای بیرونی امکان تعویض سایز یا مدل دارند.',
+        source: 'text',
+        enabled: true,
+        createdAt: Date.now(),
+      },
+      {
+        id: 'trn_default_2',
+        title: 'پیشنهاد ست کمربند و کیف پول',
+        category: 'فروش و تخفیف',
+        content: 'هنگامی که مشتری قصد خرید کفش رسمی دربی یا کیف اداری دارد، در پایان پیشنهاد بده که ست کیف پول و کمربند هم‌رنگ نیز با جعبه چوبی موجود است.',
+        source: 'text',
+        enabled: true,
+        createdAt: Date.now(),
+      },
+    ],
+  };
 }
 
 function createStarterState() {
@@ -367,6 +565,7 @@ function createStarterState() {
     ],
     lists: createInitialLists(),
     templates: createDefaultTemplates(),
+    aiBot: createDefaultAiBotState(),
     messageLog: [],
     auditLog: [
       {
@@ -504,6 +703,23 @@ function migrateState(raw) {
     state.messageLog = [];
   }
 
+  const defaultBot = createDefaultAiBotState();
+  const rawBot = state.aiBot && typeof state.aiBot === 'object' ? state.aiBot : {};
+  state.aiBot = {
+    ...defaultBot,
+    ...rawBot,
+    modules: { ...defaultBot.modules, ...(rawBot.modules || {}) },
+    voice: { ...defaultBot.voice, ...(rawBot.voice || {}) },
+    quota: {
+      ...defaultBot.quota,
+      ...(rawBot.quota || {}),
+      byCustomer: rawBot.quota?.byCustomer && typeof rawBot.quota.byCustomer === 'object' ? rawBot.quota.byCustomer : {},
+    },
+    glassButtons: Array.isArray(rawBot.glassButtons) ? rawBot.glassButtons : defaultBot.glassButtons,
+    catalog: Array.isArray(rawBot.catalog) ? rawBot.catalog : defaultBot.catalog,
+    trainingNotes: Array.isArray(rawBot.trainingNotes) ? rawBot.trainingNotes : defaultBot.trainingNotes,
+  };
+
   if (Array.isArray(state.orders)) {
     state.orders = state.orders.map((o) => {
       if (!o || typeof o !== 'object') return o;
@@ -588,6 +804,7 @@ class AppStore {
             ? parsed.supportChat.threads
             : starter.supportChat.threads,
         },
+        aiBot: parsed.aiBot ? { ...starter.aiBot, ...parsed.aiBot } : starter.aiBot,
         users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users : starter.users,
       };
       return migrateState(merged);
@@ -799,6 +1016,9 @@ export {
   migrateState,
   createInitialLists,
   createDefaultTemplates,
+  createDefaultAiCatalog,
+  createDefaultGlassButtons,
+  createDefaultAiBotState,
   ORDER_STATUSES,
   PAYMENT_METHODS,
   store,

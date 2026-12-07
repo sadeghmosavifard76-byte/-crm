@@ -6,6 +6,8 @@ import { esc } from '../core/security.js';
 import { faNumber, formatToman, todayLongPersian, daysUntilJalaliBirthday, displayJalali } from '../core/jalali.js';
 import { ORDER_STATUSES } from '../core/store.js';
 
+import { getQuotaSnapshot } from '../services/aiAssistantService.js';
+
 function renderTodayView(root, ctx) {
   const state = ctx.store.getState();
   const activeOrders = state.orders.filter((o) => !o.archived);
@@ -13,6 +15,8 @@ function renderTodayView(root, ctx) {
   const unnotifiedBarcodes = activeOrders.filter((o) => o.barcode && !o.barcodeNotified);
   const openFollowUps = state.calls.filter((c) => !c.followUpDone && (c.followUpDate || c.missed));
   const newLinkOrders = state.linkOrders.filter((l) => l.status === 'new');
+  const aiQuota = getQuotaSnapshot(state);
+  const aiEnabled = Boolean(state.aiBot?.enabled);
   const upcomingBirthdays = state.customers
     .filter((c) => !c.archived && c.birthday)
     .map((c) => ({ ...c, daysLeft: daysUntilJalaliBirthday(c.birthday) }))
@@ -25,40 +29,74 @@ function renderTodayView(root, ctx) {
 
   root.innerHTML = `
     <section class="hero-banner">
-      <div>
-        <h2>سلام ${esc(state.settings.operatorName || 'همکار گرامی')} ☀️</h2>
-        <p>${esc(todayLongPersian())} · ${faNumber(unshipped.length)} سفارش منتظر ارسال و ${faNumber(openFollowUps.length)} پیگیری باز دارید.</p>
+      <div class="hero-copy">
+        <div class="hero-eyebrow">${esc(todayLongPersian())}</div>
+        <h2>سلام ${esc(state.settings.operatorName || 'همکار گرامی')}</h2>
+        <p>${faNumber(unshipped.length)} سفارش در صف ارسال · ${faNumber(openFollowUps.length)} پیگیری باز · سهمیه هوش مصنوعی امروز: ${faNumber(aiQuota.remainingToday)} از ${faNumber(aiQuota.dailyLimit)} پیام</p>
       </div>
-      <div class="toolbar">
-        <button type="button" class="btn btn-gold" data-today-act="new-order">＋ ثبت سفارش</button>
-        <button type="button" class="btn" data-today-act="import-excel">📥 ورود اکسل</button>
-        <button type="button" class="btn" data-today-act="bulk-msg">💬 پیام انبوه</button>
-        <button type="button" class="btn" data-today-act="support-chat">🎧 پشتیبانی</button>
-        <button type="button" class="btn" data-today-act="team-tasks">✅ وظایف تیم (${faNumber((state.teamChat?.tasks || []).filter((t) => !t.done).length)})</button>
-        <button type="button" class="btn" data-today-act="go-packing">📦 بسته‌بندی (${faNumber(unshipped.length)})</button>
+      <div class="hero-cta-group">
+        <button type="button" class="btn btn-gold" data-today-act="new-order">＋ ثبت سفارش جدید</button>
+        <button type="button" class="btn btn-hero-glass" data-today-act="go-aibot">🤖 دستیار هوشمند و چت صوتی</button>
       </div>
     </section>
 
+    <section class="quick-actions-bar" aria-label="عملیات سریع روزانه">
+      <button type="button" class="qa-tile" data-today-act="import-excel">
+        <span class="qa-ic" aria-hidden="true">📥</span>
+        <span class="qa-title">ورود اکسل سفارش</span>
+      </button>
+      <button type="button" class="qa-tile" data-today-act="go-packing">
+        <span class="qa-ic" aria-hidden="true">📦</span>
+        <span class="qa-title">بسته‌بندی (${faNumber(unshipped.length)})</span>
+      </button>
+      <button type="button" class="qa-tile" data-today-act="support-chat">
+        <span class="qa-ic" aria-hidden="true">🎧</span>
+        <span class="qa-title">میز پشتیبانی و AI</span>
+      </button>
+      <button type="button" class="qa-tile" data-today-act="go-aibot-glass">
+        <span class="qa-ic" aria-hidden="true">🪟</span>
+        <span class="qa-title">دکمه‌های شیشه‌ای ربات</span>
+      </button>
+      <button type="button" class="qa-tile" data-today-act="go-aibot-train">
+        <span class="qa-ic" aria-hidden="true">🎙️</span>
+        <span class="qa-title">آموزش صوتی هوش مصنوعی</span>
+      </button>
+      <button type="button" class="qa-tile" data-today-act="bulk-msg">
+        <span class="qa-ic" aria-hidden="true">💬</span>
+        <span class="qa-title">پیام انبوه نوبتی</span>
+      </button>
+      <button type="button" class="qa-tile" data-today-act="team-tasks">
+        <span class="qa-ic" aria-hidden="true">✅</span>
+        <span class="qa-title">وظایف تیم (${faNumber((state.teamChat?.tasks || []).filter((t) => !t.done).length)})</span>
+      </button>
+    </section>
+
     <section class="kpi-grid">
-      <button type="button" class="kpi-card warn" data-today-act="go-packing">
+      <button type="button" class="kpi-card kpi-warn" data-today-act="go-packing">
         <span class="kpi-label">سفارش‌های ارسال‌نشده</span>
         <strong class="kpi-value">${faNumber(unshipped.length)}</strong>
         <span class="kpi-sub">${formatToman(unshipped.reduce((s, o) => s + (o.amount || 0), 0))}</span>
       </button>
 
-      <button type="button" class="kpi-card info" data-today-act="notify-barcodes">
+      <button type="button" class="kpi-card kpi-info" data-today-act="notify-barcodes">
         <span class="kpi-label">بارکدهای اطلاع‌رسانی‌نشده</span>
         <strong class="kpi-value">${faNumber(unnotifiedBarcodes.length)}</strong>
         <span class="kpi-sub">آماده ارسال پیامک نوبتی</span>
       </button>
 
-      <button type="button" class="kpi-card bad" data-today-act="go-crm">
+      <button type="button" class="kpi-card kpi-bad" data-today-act="go-crm">
         <span class="kpi-label">پیگیری‌ها و تماس‌های باز</span>
         <strong class="kpi-value">${faNumber(openFollowUps.length)}</strong>
         <span class="kpi-sub">نیازمند تماس اپراتور</span>
       </button>
 
-      <button type="button" class="kpi-card ok" data-today-act="go-analytics">
+      <button type="button" class="kpi-card kpi-gold" data-today-act="go-aibot">
+        <span class="kpi-label">دستیار هوشمند (${aiEnabled ? 'فعال' : 'متوقف'})</span>
+        <strong class="kpi-value">${faNumber(aiQuota.remainingToday)} / ${faNumber(aiQuota.dailyLimit)}</strong>
+        <span class="kpi-sub">سهمیه باقی‌مانده امروز</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-ok" data-today-act="go-analytics">
         <span class="kpi-label">فروش فعال ثبت‌شده</span>
         <strong class="kpi-value">${faNumber(Math.round(totalSales / 1000000))} میلیون</strong>
         <span class="kpi-sub">${faNumber(activeOrders.length)} سفارش فعال</span>
@@ -173,6 +211,9 @@ function renderTodayView(root, ctx) {
       else if (act === 'go-orders') ctx.actions.openOrdersFiltered ? ctx.actions.openOrdersFiltered({}) : ctx.navigate('orders');
       else if (act === 'go-unshipped') ctx.actions.openOrdersFiltered ? ctx.actions.openOrdersFiltered({ shipStatus: 'unshipped' }) : ctx.navigate('orders');
       else if (act === 'go-crm') ctx.navigate('crm');
+      else if (act === 'go-aibot') ctx.actions.openAiBot ? ctx.actions.openAiBot('chat') : ctx.navigate('aibot');
+      else if (act === 'go-aibot-glass') ctx.actions.openAiBot ? ctx.actions.openAiBot('glass') : ctx.navigate('aibot');
+      else if (act === 'go-aibot-train') ctx.actions.openAiBot ? ctx.actions.openAiBot('training') : ctx.navigate('aibot');
       else if (act === 'go-analytics') ctx.navigate('analytics');
       else if (act === 'open-links') ctx.actions.openLinkOrdersModal();
       else if (act === 'notify-barcodes') ctx.actions.openBarcodeQueue();

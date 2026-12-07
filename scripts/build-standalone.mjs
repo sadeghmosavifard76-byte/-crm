@@ -25,6 +25,7 @@ const JS_ORDER = [
   'src/core/store.js',
   'src/modules/accounting.js',
   'src/modules/accountingSubTabs.js',
+  'src/modules/aiAssistant.js',
   'src/modules/analytics.js',
   'src/modules/bulkMessaging.js',
   'src/modules/crm.js',
@@ -39,6 +40,7 @@ const JS_ORDER = [
   'src/modules/teamChat.js',
   'src/modules/today.js',
   'src/modules/tools.js',
+  'src/services/aiAssistantService.js',
   'src/services/backendAdapter.js',
   'src/services/importExport.js',
   'src/services/messaging.js',
@@ -171,7 +173,7 @@ ${moduleBlocks.join('\n\n')}
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';"
+    content="default-src 'self'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';"
   />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#27180E" />

@@ -30,6 +30,8 @@ import { renderToolsView } from './modules/tools.js';
 import { openTeamChatModal } from './modules/teamChat.js';
 import { openBulkMessagingModal } from './modules/bulkMessaging.js';
 import { openSupportChatModal } from './modules/supportChat.js';
+import { renderAiAssistantView, setAiInitialTab } from './modules/aiAssistant.js';
+import { getQuotaSnapshot } from './services/aiAssistantService.js';
 
 const ROUTES = Object.freeze({
   today: { permission: 'today.view', render: renderTodayView, title: 'امروز' },
@@ -38,6 +40,7 @@ const ROUTES = Object.freeze({
   parcels: { permission: 'parcels.view', render: renderParcelsView, title: 'کد رهگیری' },
   customers: { permission: 'customers.view', render: renderCustomersView, title: 'مشتریان و باشگاه' },
   crm: { permission: 'crm.view', render: renderCrmView, title: 'CRM و تماس‌ها' },
+  aibot: { permission: 'today.view', render: renderAiAssistantView, title: 'دستیار هوشمند و ربات' },
   analytics: { permission: 'analytics.view', render: renderAnalyticsView, title: 'نمای کلی و تحلیل' },
   accounting: { permission: 'accounting.view', render: renderAccountingView, title: 'حسابداری' },
   tools: { permission: 'today.view', render: renderToolsView, title: 'ابزارها و امنیت' },
@@ -76,7 +79,11 @@ const ctx = {
     openTeamChat: () => openTeamChatModal(ctx, 'channels'),
     openTeamTasks: () => openTeamChatModal(ctx, 'tasks'),
     openBulkMessaging: (seg) => openBulkMessagingModal(seg),
-    openSupportChat: () => openSupportChatModal(),
+    openSupportChat: () => openSupportChatModal(ctx),
+    openAiBot: (tab) => {
+      setAiInitialTab(tab || 'chat');
+      navigate('aibot');
+    },
     refreshConnectionBadge,
     applyShellPreferences,
   },
@@ -183,6 +190,13 @@ function updateHeaderAndBadges() {
     crmCountEl.hidden = queueCount === 0;
   }
 
+  const aiCountEl = document.getElementById('nav-count-aibot');
+  if (aiCountEl) {
+    const qSnap = getQuotaSnapshot(state);
+    aiCountEl.textContent = faNumber(qSnap.remainingToday);
+    aiCountEl.hidden = !state.aiBot?.enabled;
+  }
+
   const linkBadge = document.getElementById('link-orders-badge');
   if (linkBadge) {
     linkBadge.textContent = faNumber(newLinks);
@@ -246,7 +260,7 @@ function renderCurrentView() {
 
 function openMobileMoreSheet() {
   const role = store.getRoleState();
-  const extraRoutes = ['parcels', 'customers', 'analytics', 'accounting', 'tools'].filter((r) =>
+  const extraRoutes = ['packing', 'parcels', 'customers', 'crm', 'analytics', 'accounting', 'tools'].filter((r) =>
     hasPermission(role, ROUTES[r].permission)
   );
   openDialog({
@@ -322,6 +336,7 @@ function bindGlobalEvents() {
     else if (act === 'import-receipt') ctx.actions.openReceiptImport();
     else if (act === 'bulk-msg') ctx.actions.openBulkMessaging();
     else if (act === 'support-chat') ctx.actions.openSupportChat();
+    else if (act === 'ai-bot') ctx.actions.openAiBot('chat');
     else if (act === 'team-chat') ctx.actions.openTeamChat();
   });
 }

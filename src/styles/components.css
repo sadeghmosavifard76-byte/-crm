@@ -1,73 +1,130 @@
 /* ==========================================================================
-   Reusable UI Components — Cards, KPIs, Tables, Forms, Charts, Chat
+   Reusable UI Components — Refined Buttons, Hero, KPIs, Glass Keyboards, Voice AI
    ========================================================================== */
 
-/* Buttons */
+/* Clear Button Hierarchy */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 42px;
+  gap: 7px;
+  min-height: 40px;
   padding: 8px 16px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 700;
-  transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.14s var(--ease-out), background 0.16s var(--ease-out), border-color 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   background: var(--surface-tint);
   border-color: var(--brand);
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.98);
 }
 
 .btn-sm {
   min-height: 36px;
-  padding: 6px 12px;
-  font-size: 0.82rem;
+  padding: 6px 13px;
+  font-size: 0.81rem;
 }
 
 .btn-primary {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: linear-gradient(180deg, var(--brand) 0%, var(--brand-strong) 100%);
+  border-color: var(--brand-strong);
   color: #fffdf9;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 28%, transparent);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--brand-strong);
   border-color: var(--brand-strong);
   color: #fffdf9;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 36%, transparent);
 }
 
 .btn-gold {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: #1f1308;
+  background: linear-gradient(180deg, #d79c36 0%, #b97d1a 100%);
+  border-color: #a66f14;
+  color: #1b1106;
+  box-shadow: 0 2px 10px rgba(198, 138, 36, 0.28);
+}
+
+.btn-gold:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e1a741 0%, #c68a24 100%);
+  border-color: #b97d1a;
+  color: #1b1106;
+}
+
+.btn-hero-glass {
+  background: rgba(255, 250, 240, 0.14);
+  border: 1px solid rgba(255, 232, 185, 0.36);
+  color: #fff9ef;
+  backdrop-filter: blur(10px);
+}
+
+.btn-hero-glass:hover:not(:disabled) {
+  background: rgba(255, 250, 240, 0.24);
+  border-color: rgba(255, 232, 185, 0.6);
+  color: #ffffff;
+}
+
+.btn-ok-soft {
+  background: var(--ok-soft);
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  color: var(--ok);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-tint);
+  border-color: var(--border);
+  color: var(--ink);
 }
 
 .btn-danger {
   background: var(--bad-soft);
-  border-color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 50%, var(--border));
   color: var(--bad);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #ffffff;
+}
+
+.action-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .icon-btn {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   display: grid;
   place-items: center;
-  font-size: 1rem;
+  font-size: 0.98rem;
+  flex-shrink: 0;
+  transition: background 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
 }
 
 .icon-btn:hover {
@@ -85,29 +142,31 @@
   border-radius: var(--radius-pill);
   background: var(--bad);
   color: #fff;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   display: grid;
   place-items: center;
 }
 
-/* Connection Status Pill */
+/* Connection Status Control */
 .conn-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-height: 38px;
   padding: 6px 12px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-tint);
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .conn-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--ok);
 }
@@ -116,29 +175,90 @@
 .conn-dot.bad { background: var(--bad); }
 .conn-dot.info { background: var(--info); }
 
-/* Hero & Panels */
+/* Hero Banner — Luxury Leather Atelier Header */
 .hero-banner {
-  background: linear-gradient(125deg, #27180e 0%, #5b2b13 58%, #8d4b23 100%);
-  color: #fff8ee;
+  background: linear-gradient(128deg, #1b1009 0%, #49210d 55%, #7c3815 100%);
+  color: #fff9f0;
+  border: 1px solid rgba(229, 182, 87, 0.28);
   border-radius: var(--radius-lg);
-  padding: var(--space-5) var(--space-6);
+  padding: var(--space-6);
   box-shadow: var(--shadow-md);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-5);
   flex-wrap: wrap;
 }
 
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 68ch;
+}
+
+.hero-eyebrow {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #f3cc80;
+}
+
 .hero-banner h2 {
-  font-size: 1.3rem;
+  font-size: 1.42rem;
   font-weight: 800;
-  margin-bottom: 4px;
+  letter-spacing: -0.015em;
 }
 
 .hero-banner p {
-  font-size: 0.9rem;
-  color: rgba(255, 248, 238, 0.84);
+  font-size: 0.89rem;
+  color: rgba(255, 248, 236, 0.85);
+}
+
+.hero-cta-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Structured Quick Actions Strip */
+.quick-actions-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.qa-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-align: right;
+  transition: transform 0.14s var(--ease-out), border-color 0.16s var(--ease-out), background 0.16s var(--ease-out);
+}
+
+.qa-tile:hover {
+  border-color: var(--brand);
+  background: var(--surface-tint);
+  transform: translateY(-1px);
+}
+
+.qa-ic {
+  font-size: 1.08rem;
+  flex: none;
+}
+
+.qa-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .panel {
@@ -165,7 +285,23 @@
   font-weight: 800;
 }
 
-/* Grids */
+/* Clean Unboxed Metadata Line */
+.meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+}
+
+.status-tag {
+  font-weight: 800;
+}
+.status-tag.ok { color: var(--ok); }
+.status-tag.bad { color: var(--bad); }
+
+/* Grids & Single-Elevation KPI Cards (No Thick Left Border Cliché) */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
@@ -173,33 +309,53 @@
 }
 
 .kpi-card {
+  position: relative;
   text-align: right;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  transition: border-color 0.16s ease, transform 0.12s ease;
+  gap: 6px;
+  overflow: hidden;
+  transition: border-color 0.16s var(--ease-out), transform 0.14s var(--ease-out), background 0.16s var(--ease-out);
 }
+
+.kpi-card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  background: var(--border-strong);
+}
+
+.kpi-card.ok::before, .kpi-card.ok-bar::before, .kpi-card.kpi-ok::before { background: var(--ok); }
+.kpi-card.warn::before, .kpi-card.warn-bar::before, .kpi-card.kpi-warn::before { background: var(--warn); }
+.kpi-card.bad::before, .kpi-card.bad-bar::before, .kpi-card.kpi-bad::before { background: var(--bad); }
+.kpi-card.info::before, .kpi-card.kpi-info::before { background: var(--info); }
+.kpi-card.gold-bar::before, .kpi-card.kpi-gold::before { background: var(--gold); }
 
 button.kpi-card:hover {
   border-color: var(--brand);
+  background: var(--surface-tint);
   transform: translateY(-2px);
 }
 
 .kpi-label {
   font-size: 0.8rem;
   color: var(--ink-muted);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .kpi-value {
-  font-size: 1.45rem;
+  font-size: 1.48rem;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
+  line-height: 1.25;
 }
 
 .kpi-sub {
@@ -207,14 +363,9 @@ button.kpi-card:hover {
   color: var(--ink-secondary);
 }
 
-.kpi-card.ok { border-inline-start: 4px solid var(--ok); }
-.kpi-card.warn { border-inline-start: 4px solid var(--warn); }
-.kpi-card.bad { border-inline-start: 4px solid var(--bad); }
-.kpi-card.info { border-inline-start: 4px solid var(--info); }
-
 .two-col {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
   gap: var(--space-4);
 }
 
@@ -736,7 +887,8 @@ button.kpi-card:hover {
   background: var(--info-soft);
 }
 .smart-note-box {
-  border-inline-start: 4px solid var(--brand);
+  background: var(--surface-tint);
+  border: 1px solid var(--border-strong);
 }
 .taste-summary-box {
   padding: 10px 12px;
@@ -746,14 +898,11 @@ button.kpi-card:hover {
 }
 .clickable-card {
   cursor: pointer;
-  transition: border-color 0.16s ease, transform 0.12s ease;
+  transition: border-color 0.16s var(--ease-out), transform 0.14s var(--ease-out);
 }
 .clickable-card:hover {
   border-color: var(--brand);
   transform: translateY(-2px);
-}
-.kpi-card.gold-bar {
-  border-inline-start: 4px solid var(--gold);
 }
 .queue-row .order-card-top {
   flex-wrap: wrap;
@@ -784,15 +933,6 @@ button.kpi-card:hover {
 }
 .bad-text {
   color: var(--bad);
-}
-.kpi-card.ok-bar {
-  border-inline-start: 4px solid var(--ok);
-}
-.kpi-card.bad-bar {
-  border-inline-start: 4px solid var(--bad);
-}
-.kpi-card.warn-bar {
-  border-inline-start: 4px solid var(--warn);
 }
 .svg-chart-wrap {
   display: flex;
@@ -866,10 +1006,41 @@ button.kpi-card:hover {
 }
 
 
-/* زیرتب‌های حسابداری */
-.subtabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-.subtab-btn { flex: none; white-space: nowrap; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--surface); color: var(--ink-secondary); font-size: 0.83rem; font-weight: 700; }
-.subtab-btn.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+/* زیرتب‌های دسته‌بندی‌شده (Segmented Control) */
+.subtabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 5px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  scrollbar-width: none;
+}
+.subtabs::-webkit-scrollbar { display: none; }
+.subtab-btn {
+  flex: none;
+  white-space: nowrap;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.83rem;
+  font-weight: 700;
+  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+.subtab-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+.subtab-btn.active {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
 
 /* فیلتر جمع‌شونده حسابداری */
 .acc-filters { flex: 1 1 100%; }
@@ -1095,5 +1266,541 @@ button.kpi-card:hover {
   background: #000000;
   object-fit: cover;
 }
+
+/* ==========================================================================
+   AI Assistant, Voice Chat, Admin Voice Training & Glass Inline Keyboards
+   ========================================================================== */
+
+.ai-workspace-grid {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .ai-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ai-threads-panel {
+  position: sticky;
+  top: 120px;
+}
+
+@media (max-width: 920px) {
+  .ai-threads-panel {
+    position: static;
+  }
+}
+
+.ai-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.ai-thread-item {
+  width: 100%;
+  text-align: right;
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.14s var(--ease-out), background 0.14s var(--ease-out);
+}
+
+.ai-thread-item:hover {
+  background: var(--surface-tint);
+  border-color: var(--border-strong);
+}
+
+.ai-thread-item.active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+
+.ai-thread-preview {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-quota-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  border: 1px solid var(--border);
+}
+
+.ai-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-customer-quota-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--gold-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--border));
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 300px;
+  max-height: 470px;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.ai-bubble {
+  max-width: 86%;
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+
+.ai-bubble.bot {
+  align-self: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.ai-bubble.customer {
+  align-self: flex-end;
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-strong) 100%);
+  color: #fffdf9;
+  border: 1px solid var(--brand-strong);
+}
+
+.ai-bubble.customer .muted {
+  color: rgba(255, 248, 236, 0.78);
+}
+
+.ai-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8rem;
+}
+
+.ai-bubble-text {
+  word-break: break-word;
+}
+
+.ai-bubble-quota {
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-thinking {
+  border-style: dashed;
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+/* Voice Player & Recording Feedback */
+.ai-voice-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  border: 1px solid var(--border);
+}
+
+.ai-audio-player {
+  width: 100%;
+  height: 36px;
+  border-radius: var(--radius-xs);
+}
+
+.ai-voice-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.ai-rec-active {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 28%, transparent);
+}
+
+/* Smart Bag & Shoe Recommendation Cards */
+.ai-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ai-rec-card {
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ai-rec-top, .ai-rec-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-rec-price {
+  font-weight: 800;
+  color: var(--brand);
+  font-size: 0.84rem;
+}
+
+.ai-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Glassmorphism Inline Keyboard Buttons (دکمه‌های شیشه‌ای ربات)
+   ========================================================================== */
+
+.ai-glass-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #22150d 0%, #462310 55%, #2b180e 100%);
+  border: 1px solid rgba(229, 182, 87, 0.34);
+  box-shadow: var(--shadow-sm);
+}
+
+.ai-glass-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: rgba(255, 244, 224, 0.86);
+}
+
+.ai-glass-dock-head .muted {
+  color: rgba(255, 244, 224, 0.8);
+}
+
+.ai-glass-dock-head .btn-link {
+  color: #f6cf82;
+}
+
+.glass-kb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.glass-kb-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.glass-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #fffaf2;
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 18px rgba(10, 6, 3, 0.22);
+  transition: transform 0.14s var(--ease-out), background 0.16s var(--ease-out), border-color 0.16s var(--ease-out);
+}
+
+.glass-btn:hover {
+  text-decoration: none;
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 236, 195, 0.56);
+}
+
+.glass-btn:active {
+  transform: scale(0.98);
+}
+
+.glass-btn.glass-gold {
+  background: linear-gradient(135deg, rgba(226, 169, 64, 0.34), rgba(180, 121, 25, 0.22));
+  border-color: rgba(246, 206, 120, 0.55);
+  color: #fff7e2;
+}
+
+.glass-btn.glass-gold:hover {
+  background: linear-gradient(135deg, rgba(226, 169, 64, 0.48), rgba(180, 121, 25, 0.32));
+}
+
+.glass-btn.glass-brand {
+  background: linear-gradient(135deg, rgba(168, 76, 28, 0.42), rgba(110, 44, 14, 0.28));
+  border-color: rgba(235, 161, 112, 0.46);
+  color: #fff6ed;
+}
+
+.glass-btn.glass-brand:hover {
+  background: linear-gradient(135deg, rgba(168, 76, 28, 0.56), rgba(110, 44, 14, 0.38));
+}
+
+.glass-btn.glass-ok {
+  background: linear-gradient(135deg, rgba(29, 155, 92, 0.36), rgba(18, 102, 60, 0.24));
+  border-color: rgba(116, 230, 171, 0.48);
+  color: #ecfff5;
+}
+
+.glass-btn.glass-ok:hover {
+  background: linear-gradient(135deg, rgba(29, 155, 92, 0.5), rgba(18, 102, 60, 0.34));
+}
+
+/* Glass buttons placed inside light dialog (Support Chat) stay high-contrast */
+.app-dialog .glass-kb {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #24160e 0%, #4d2612 100%);
+  border: 1px solid rgba(229, 182, 87, 0.3);
+}
+
+.glass-btn-ic {
+  font-size: 1rem;
+  flex: none;
+}
+
+.glass-btn-lbl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glass-btn-ext {
+  font-size: 0.78rem;
+  opacity: 0.8;
+}
+
+.glass-phone-mock {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 22px;
+  background: radial-gradient(circle at top right, #5d2b12 0%, #26150c 52%, #150c07 100%);
+  border: 1px solid rgba(229, 182, 87, 0.36);
+  color: #fff9ef;
+  box-shadow: var(--shadow-md);
+}
+
+.glass-phone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.glass-phone-bubble {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.glass-phone-quota {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.22);
+  color: #f4cf84;
+}
+
+/* ==========================================================================
+   Tactile Toggle Switches (Modular AI Enable / Disable Controls)
+   ========================================================================== */
+
+.switch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px;
+}
+
+.switch-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease-out), background 0.15s var(--ease-out);
+}
+
+.switch-card:hover {
+  border-color: var(--brand);
+  background: var(--surface-tint);
+}
+
+.switch-card.is-off {
+  opacity: 0.72;
+  background: var(--bg-subtle);
+}
+
+.switch-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.toggle-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.toggle-track {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: background 0.18s var(--ease-out);
+  display: inline-block;
+}
+
+.toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s var(--ease-out);
+}
+
+.toggle-switch input:checked + .toggle-track {
+  background: var(--ok);
+}
+
+.toggle-switch input:checked + .toggle-track::after {
+  transform: translateX(-20px);
+}
+
+.toggle-switch input:focus-visible + .toggle-track {
+  outline: 2.5px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.toggle-label {
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.entity-row-card {
+  padding: 13px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.entity-row-card.is-muted,
+.order-card.is-muted {
+  opacity: 0.65;
+  background: var(--bg-subtle);
+}
+
+@media (max-width: 780px) {
+  .hero-banner {
+    padding: var(--space-4);
+  }
+  .hero-cta-group {
+    width: 100%;
+  }
+  .hero-cta-group .btn {
+    flex: 1;
+  }
+  .quick-actions-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ai-bubble {
+    max-width: 95%;
+  }
+  .glass-kb-row {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}
+
 
 

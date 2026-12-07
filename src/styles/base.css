@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Base Reset, RTL Typography & Accessibility
+   Base Reset, RTL Typography, Tabular Figures & Accessibility
    ========================================================================== */
 
 *, *::before, *::after {
@@ -21,10 +21,19 @@ body {
   min-height: 100dvh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[data-theme="dark"] body {
+  letter-spacing: 0.006em;
 }
 
 h1, h2, h3, h4, p {
   margin: 0;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
 }
 
 a {
@@ -44,6 +53,11 @@ button, input, select, textarea {
 
 button {
   cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
 }
 
 :focus-visible {
@@ -84,6 +98,7 @@ button {
 
 .mono {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .muted {
@@ -92,6 +107,15 @@ button {
 
 .small {
   font-size: 0.82rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {
@@ -103,4 +127,3 @@ button {
     color: #000;
   }
 }
-
